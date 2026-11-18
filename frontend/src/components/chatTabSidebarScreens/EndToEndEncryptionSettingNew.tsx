@@ -15,6 +15,14 @@ import BackendEncryption from './encryption/BackendEncryption';
 import ECDHEncryption from './encryption/ECDHEncryption';
 import V1Encryption from './encryption/V1Encryption';
 
+const getStoredEncryptionMethod = (conversationId: string): string => {
+  if (!conversationId) return 'Backend';
+  const storedMethod = localStorage.getItem(`encryptionMethod_${conversationId}`);
+  return ['Backend', 'ECDH', 'V1'].includes(storedMethod || '')
+    ? storedMethod!
+    : 'Backend';
+};
+
 const EndToEndEncryptionSetting = ({ onClose }: { onClose: () => void }): JSX.Element => {
   const { conversationId, participant }: any = useConversation();
   const { user }: any = useUser();
@@ -26,31 +34,42 @@ const EndToEndEncryptionSetting = ({ onClose }: { onClose: () => void }): JSX.El
   const [error, setError] = useState<string>('');
   const [hasUserKey, setHasUserKey] = useState<boolean>(false);
   const [keyVerified, setKeyVerified] = useState<boolean>(false);
+  const [isSaving, setIsSaving] = useState(false);
   const keyGenerationAttemptedRef = useRef<boolean>(false);
 
   // ── Encryption method: server is the source of truth ──────────────────────
-  // Seed from localStorage so the UI is instant; server value wins once loaded.
-  const [encryptionMethod, setEncryptionMethod] = useState<string>(() => {
-    return localStorage.getItem(`encryptionMethod_${conversationId}`) || 'Backend';
-  });
-  const [isSaving, setIsSaving] = useState(false);
+  const [encryptionMethodState, setEncryptionMethodState] = useState(() => ({
+    conversationId,
+    method: getStoredEncryptionMethod(conversationId),
+  }));
+  const encryptionMethod =
+    encryptionMethodState.conversationId === conversationId
+      ? encryptionMethodState.method
+      : getStoredEncryptionMethod(conversationId);
+  const setEncryptionMethod = (method: string): void => {
+    setEncryptionMethodState({ conversationId, method });
+  };
 
-  // Fetch server-stored method and sync localStorage (so all tabs/devices agree)
-  const { data: conversationData } = useFetchConversationByIdQuery(
+  useEffect(() => {
+    setEncryptionMethodState({
+      conversationId,
+      method: getStoredEncryptionMethod(conversationId),
+    });
+  }, [conversationId]);
+
+  // Use currentData to avoid briefly applying a different conversation's cached method.
+  const { currentData: conversationData } = useFetchConversationByIdQuery(
     { chatId: conversationId, userId },
     { skip: !conversationId || !userId }
   );
 
   useEffect(() => {
-    if (conversationData?.encryptionMethod) {
-      const serverMethod = conversationData.encryptionMethod;
-      // Only override if different — avoids a flicker when already in sync
-      if (serverMethod !== encryptionMethod) {
-        setEncryptionMethod(serverMethod);
-      }
-      // Always write to localStorage so SendMessage / useMessageDecryption pick it up
-      localStorage.setItem(`encryptionMethod_${conversationId}`, serverMethod);
-    }
+    const serverMethod = conversationData?.encryptionMethod;
+    if (!conversationId || !serverMethod) return;
+    if (!['Backend', 'ECDH', 'V1'].includes(serverMethod)) return;
+
+    setEncryptionMethod(serverMethod);
+    localStorage.setItem(`encryptionMethod_${conversationId}`, serverMethod);
   }, [conversationData, conversationId]);
 
   // RTK mutation to persist the chosen method server-side
@@ -84,6 +103,7 @@ const EndToEndEncryptionSetting = ({ onClose }: { onClose: () => void }): JSX.El
     const handleRemoteChange = ({ conversationId: cid, encryptionMethod: newMethod, changedBy }: any) => {
       if (cid !== conversationId) return;
       if (changedBy === userId) return; // own change already applied
+      if (!['Backend', 'ECDH', 'V1'].includes(newMethod)) return;
       localStorage.setItem(`encryptionMethod_${conversationId}`, newMethod);
       setEncryptionMethod(newMethod);
     };
