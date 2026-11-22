@@ -4,7 +4,7 @@ import { Button } from "../../ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../../ui/card";
 import { Label } from "../../ui/label";
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
-import { Eye, EyeOff, Copy, CircleCheckBig, Key, Download, AlertTriangle, HelpCircle, Save, Upload, Trash2, RefreshCw, Shield } from "lucide-react";
+import { Copy, CircleCheckBig, Key, AlertTriangle, HelpCircle, Save, Trash2, RefreshCw, Shield } from "lucide-react";
 import {
   storeConversationKeys,
   getConversationKeys,
@@ -49,7 +49,6 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
   const [copiedPublicKey, setCopiedPublicKey] = useState(false);
   const [isSavingEcdhKeys, setIsSavingEcdhKeys] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
-  const [isFetchingKeys, setIsFetchingKeys] = useState(false);
   const [error, setError] = useState('');
   
   // Other participants' keys management
@@ -115,7 +114,6 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
 
   // Auto-send/receive key states
   const [isSendingKeyToServer, setIsSendingKeyToServer] = useState(false);
-  const [isReceivingFromServer, setIsReceivingFromServer] = useState(false);
   const [pendingKeyBroadcast, setPendingKeyBroadcast] = useState(null);
   const retryAttemptRef = useRef(0);
   const maxRetries = 3;
@@ -433,7 +431,6 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
       return;
     }
 
-    setIsFetchingKeys(true);
     try {
       await fetchConversationKeys(conversationId, userId);
       
@@ -446,9 +443,7 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
     } catch (error) {
       setError('Failed to fetch other participants keys');
       toast.error('Failed to fetch other participants keys');
-    } finally {
-      setIsFetchingKeys(false);
-    }
+    } finally {}
   };
 
   const handleCopyEcdhPublicKey = async () => {
@@ -632,7 +627,6 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
 
     if (!confirm('Clear local participant keys and fetch latest keys from server?')) return;
 
-    setIsFetchingKeys(true);
     try {
       const existingKeys = getConversationKeys(conversationId, userId) || { privateKey: null, publicKey: null, otherKeys: [] };
 
@@ -655,9 +649,7 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
     } catch (error) {
       // console.error('Failed to refresh keys:', error);
       toast.error(error.message || 'Failed to fetch keys from server');
-    } finally {
-      setIsFetchingKeys(false);
-    }
+    } finally {}
   };
 
   const handleDeleteManualKey = (keyUserId: string): void => {
@@ -752,17 +744,6 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
     }
   };
 
-  const handleReceiveFromServer = async () => {
-    // Immediate feedback
-    toast('Retrieving participant keys from server...', { duration: 2000 });
-
-    setIsReceivingFromServer(true);
-    try {
-      await handleFetchOthersKeys();
-    } finally {
-      setIsReceivingFromServer(false);
-    }
-  };
 
   return (
     <>
@@ -825,30 +806,11 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
               disabled={isGenerating}
               className="border border-green-600/30 bg-green-600/20 hover:bg-green-600/30 text-green-300 hover:text-green-600"
             >
-              {isGenerating ? 'Generating...' : <><Key className="h-4 w-4 mr-2" /> Generate New Keys</>}
-            </Button>
-            <Button
-              onClick={handleSendKeyToServer}
-              disabled={isSendingKeyToServer || !ecdhPublicKey}
-              className="border border-blue-600/30 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300"
-            >
-              {isSendingKeyToServer ? 'Sending...' : <><Upload className="h-4 w-4 mr-2" /> Send to Server</>}
-            </Button>
-            <Button
-              onClick={handleReceiveFromServer}
-              disabled={isReceivingFromServer}
-              variant="outline"
-              className="border-gray-700 bg-white/5 hover:bg-white/10 text-gray-200 hover:text-white"
-            >
-              {isReceivingFromServer ? 'Receiving...' : <><Download className="h-4 w-4 mr-2" /> Receive Keys</>}
-            </Button>
-            <Button
-              onClick={handleClearAndFetchKeys}
-              disabled={isFetchingKeys}
-              variant="outline"
-              className="border-purple-600/20 bg-purple-600/10 hover:bg-purple-600/20 text-purple-300 hover:text-purple-600"
-            >
-              {isFetchingKeys ? 'Refreshing...' : <><RefreshCw className="h-4 w-4 mr-2" /> Refresh Keys</>}
+              {isGenerating
+                ? 'Setting up...'
+                : hasUserKey
+                  ? <><Key className="h-4 w-4 mr-2" /> Rotate Keys</>
+                  : <><Key className="h-4 w-4 mr-2" /> Set Up ECDH</>}
             </Button>
             <Button
               onClick={handleClearLocalOtherKeys}
