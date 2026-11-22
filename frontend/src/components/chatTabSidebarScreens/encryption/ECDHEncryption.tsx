@@ -5,8 +5,23 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../..
 import { Label } from "../../ui/label";
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
 import { Eye, EyeOff, Copy, CircleCheckBig, Key, Download, AlertTriangle, HelpCircle, Save, Upload, Trash2, RefreshCw, Shield } from "lucide-react";
-import { storeConversationKeys, getConversationKeys, fetchConversationKeys } from '@/utils/messageEncryptionHelperFuction';
-import { generateKeyPair } from '@/utils/messageEncryption';
+import {
+  storeConversationKeys,
+  getConversationKeys,
+  fetchConversationKeys,
+  clearParticipantKeyPins,
+  removePrivateCryptoKey,
+  getPublicKeyFingerprint,
+  getIdentityKeyFingerprint,
+  isParticipantPublicKeyVerified,
+  pinParticipantPublicKey,
+} from '@/utils/messageEncryptionHelperFuction';
+import {
+  generateKeyPair,
+  importPrivateKey,
+  derivePublicKeyForPrivateJwk,
+} from '@/utils/messageEncryption';
+import { signECDHPublicKey } from '@/utils/ecdhKeyStore';
 import { verifyKeyOnServer, broadcastKeyGeneration } from '@/utils/socketEncryptionUtils';
 import toast from 'react-hot-toast';
 import { useUser } from '@/redux/slices/authSlice';
@@ -31,7 +46,6 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
   const [customEcdhPrivateKey, setCustomEcdhPrivateKey] = useState<string>('');
   const [customEcdhPublicKey, setCustomEcdhPublicKey] = useState('');
   const [showEcdhKeys, setShowEcdhKeys] = useState(false);
-  const [copiedPrivateKey, setCopiedPrivateKey] = useState(false);
   const [copiedPublicKey, setCopiedPublicKey] = useState(false);
   const [isSavingEcdhKeys, setIsSavingEcdhKeys] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -40,10 +54,64 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
   
   // Other participants' keys management
   const [otherParticipantsKeys, setOtherParticipantsKeys] = useState([]);
-  const [showOtherKeys, setShowOtherKeys] = useState(false);
+  const [showOtherKeys, setShowOtherKeys] = useState(true);
+  const [publicKeyFingerprints, setPublicKeyFingerprints] = useState({});
   const [manualPublicKey, setManualPublicKey] = useState('');
   const [manualKeyUserId, setManualKeyUserId] = useState('');
   const [isSavingManualKey, setIsSavingManualKey] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const keys = [
+      ...(ecdhPublicKey && userId
+        ? [{ userId, publicKey: ecdhPublicKey }]
+        : []),
+      ...otherParticipantsKeys,
+    ];
+
+    Promise.all(
+      keys.map(async key => [
+        String(key.userId),
+        key.identityPublicKey
+          ? await getIdentityKeyFingerprint(key.identityPublicKey)
+          : await getPublicKeyFingerprint(key.publicKey),
+      ])
+    )
+      .then(entries => {
+        if (!cancelled) setPublicKeyFingerprints(Object.fromEntries(entries));
+      })
+      .catch(error => {
+        if (!cancelled) setError(`Could not calculate key fingerprint: ${error.message}`);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ecdhPublicKey, otherParticipantsKeys]);
+
+  const handleVerifyParticipantKey = (key): void => {
+    const fingerprint = publicKeyFingerprints[String(key.userId)];
+    if (!fingerprint) {
+      toast.error("The public-key fingerprint is not ready yet");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Compare this fingerprint with ${key.userId} using a separate trusted channel before confirming:\n\n${fingerprint}\n\nDo not confirm if you cannot independently verify it.`
+    );
+    if (!confirmed) return;
+
+    pinParticipantPublicKey(
+      conversationId,
+      key.userId,
+      key.publicKey,
+      key.identityPublicKey,
+      key.keySignature
+    );
+    const updatedKeys = getConversationKeys(conversationId, userId);
+    setOtherParticipantsKeys(updatedKeys?.otherKeys || []);
+    toast.success("Participant public key verified on this device");
+  };
 
   // Auto-send/receive key states
   const [isSendingKeyToServer, setIsSendingKeyToServer] = useState(false);
@@ -56,7 +124,13 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
     if (conversationId && userId) {
       const keys = getConversationKeys(conversationId, userId);
       if (keys) {
-        setEcdhPrivateKey(keys.privateKey || '');
+        setEcdhPrivateKey(
+          keys.privateKeyId ||
+          (typeof keys.privateKey === 'string' &&
+           !keys.privateKey.startsWith('{')
+            ? keys.privateKey
+            : '')
+        );
         setEcdhPublicKey(keys.publicKey || '');
         
         // Simplified format - direct array of keys
@@ -124,6 +198,8 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
         const newKey = {
           userId: data.userId,
           publicKey: data.publicKey,
+          identityPublicKey: data.identityPublicKey,
+          keySignature: data.keySignature,
           keyId: data.keyId,
           keyVersion: data.keyVersion,
           timestamp: new Date().toISOString()
@@ -191,12 +267,19 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
       });
 
       // Broadcast to other participants
+      const identityBinding = await signECDHPublicKey(
+        conversationId,
+        userId,
+        publicKey
+      );
       broadcastKeyGeneration(
         socket,
         conversationId,
         publicKey,
         response.data?.keyId,
-        response.data?.keyVersion
+        response.data?.keyVersion,
+        identityBinding.identityPublicKey,
+        identityBinding.keySignature
       );
 
       return response;
@@ -249,7 +332,8 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
         throw new Error('User ID is missing.');
       }
 
-      const { publicKey, privateKey } = await generateKeyPair();
+      const { publicKey, privateKeyId, identityPublicKey, keySignature } =
+        await generateKeyPair(conversationId, userId);
 
       const response = await new Promise((resolve, reject) => {
         const timeout = setTimeout(() => {
@@ -259,7 +343,9 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
 
         socket.emit('encryption:exchange-key', {
           conversationId,
-          publicKey
+          publicKey,
+          identityPublicKey,
+          keySignature
         }, (serverResponse) => {
           clearTimeout(timeout);
           console.log('📥 Backend response received:', serverResponse);
@@ -287,12 +373,12 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
       const existingKeys = getConversationKeys(conversationId, userId) || { otherKeys: [] };
       
       storeConversationKeys(conversationId, userId, {
-        privateKey,
+        privateKeyId,
         publicKey,
         otherKeys: existingKeys.otherKeys // Preserve nested structure, not flattened UI state
       });
 
-      setEcdhPrivateKey(privateKey);
+      setEcdhPrivateKey(privateKeyId);
       setEcdhPublicKey(publicKey);
       setHasUserKey(true);
       setKeyVerified(true);
@@ -312,7 +398,9 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
         conversationId,
         publicKey,
         response.data?.keyId,
-        response.data?.keyVersion
+        response.data?.keyVersion,
+        identityPublicKey,
+        keySignature
       );
 
       toast.success('New encryption keys generated and saved on server!');
@@ -352,6 +440,7 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
       // Reload from localStorage (simplified format)
       const keysData = getConversationKeys(conversationId, userId);
       setOtherParticipantsKeys(keysData?.otherKeys || []);
+      setShowOtherKeys(true);
       
       toast.success(`Successfully fetched ${keysData?.otherKeys?.length || 0} participant keys`);
     } catch (error) {
@@ -359,16 +448,6 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
       toast.error('Failed to fetch other participants keys');
     } finally {
       setIsFetchingKeys(false);
-    }
-  };
-
-  const handleCopyEcdhPrivateKey = async () => {
-    try {
-      await navigator.clipboard.writeText(ecdhPrivateKey);
-      setCopiedPrivateKey(true);
-      setTimeout(() => setCopiedPrivateKey(false), 2000);
-    } catch (err) {
-      setError('Failed to copy private key to clipboard');
     }
   };
 
@@ -390,6 +469,12 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
 
     try {
       JSON.parse(customEcdhPrivateKey);
+      const derivedPublicKey =
+        await derivePublicKeyForPrivateJwk(customEcdhPrivateKey);
+      if (derivedPublicKey !== customEcdhPublicKey) {
+        setError('Private key and public key do not belong to the same P-256 pair');
+        return;
+      }
     } catch (e) {
       setError('Private key must be valid JWK JSON format');
       return;
@@ -399,14 +484,20 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
     setError('');
 
     try {
+      await importPrivateKey(conversationId, userId, customEcdhPrivateKey);
+      const identityBinding = await signECDHPublicKey(
+        conversationId,
+        userId,
+        customEcdhPublicKey
+      );
       const existingKeys = getConversationKeys(conversationId, userId) || { otherKeys: [] };
       storeConversationKeys(conversationId, userId, {
-        privateKey: customEcdhPrivateKey,
+        privateKeyId: `${conversationId}:${userId}`,
         publicKey: customEcdhPublicKey,
         otherKeys: existingKeys.otherKeys || []
       });
 
-      setEcdhPrivateKey(customEcdhPrivateKey);
+      setEcdhPrivateKey(`${conversationId}:${userId}`);
       setEcdhPublicKey(customEcdhPublicKey);
 
       const socket = socketRef?.current;
@@ -416,7 +507,9 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
 
           socket.emit('encryption:exchange-key', {
             conversationId,
-            publicKey: customEcdhPublicKey
+            publicKey: customEcdhPublicKey,
+            identityPublicKey: identityBinding.identityPublicKey,
+            keySignature: identityBinding.keySignature
           }, (serverResponse) => {
             clearTimeout(timeout);
             if (serverResponse?.success) {
@@ -437,7 +530,9 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
           conversationId,
           customEcdhPublicKey,
           response.data?.keyId,
-          response.data?.keyVersion
+          response.data?.keyVersion,
+          identityBinding.identityPublicKey,
+          identityBinding.keySignature
         );
       } else {
         setHasUserKey(true);
@@ -497,7 +592,7 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
     }
   };
 
-  const handleClearLocalOtherKeys = () => {
+  const handleClearLocalOtherKeys = async () => {
     if (!userId) {
       toast.error('User ID is missing. Please refresh the page.');
       return;
@@ -512,6 +607,8 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
       // Delete the entire localStorage key
       const storageKey = `conversationKeys_${conversationId}_${userId}`;
       localStorage.removeItem(storageKey);
+      clearParticipantKeyPins(conversationId);
+      removePrivateCryptoKey(conversationId, userId).catch(() => {});
       
       // Reset UI state
       setOtherParticipantsKeys([]);
@@ -552,6 +649,7 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
       // Reload from localStorage
       const updatedKeys = getConversationKeys(conversationId, userId);
       setOtherParticipantsKeys(updatedKeys?.otherKeys || []);
+      setShowOtherKeys(true);
 
       toast.success(`Fetched ${updatedKeys?.otherKeys?.length || 0} participant keys from server`);
     } catch (error) {
@@ -791,45 +889,11 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
         <Card className="bg-gray-800 border-gray-700">
           <CardHeader>
             <CardTitle className="text-base text-white">Your ECDH Keys</CardTitle>
-            <CardDescription className="text-gray-300">Copy and securely backup your keys</CardDescription>
+            <CardDescription className="text-gray-300">
+              Your private key is not displayed. Share only your public key or fingerprint.
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            {/* Private Key */}
-            <div className="space-y-2">
-              <Label className="text-red-400 flex items-center gap-2">
-                <AlertTriangle className="h-3 w-3 text-red-400" />
-                Private Key (Keep Secret)
-              </Label>
-              <div className="flex gap-2">
-                <input
-                  type={showEcdhKeys ? 'text' : 'password'}
-                  value={ecdhPrivateKey}
-                  readOnly
-                  className="flex-1 p-2 bg-gray-900 text-gray-100 rounded-md border border-gray-700 focus:outline-none text-xs font-mono"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setShowEcdhKeys(!showEcdhKeys)}
-                  className="border-gray-700"
-                >
-                  {showEcdhKeys ? <EyeOff className="h-4 w-4 text-blue-400" /> : <Eye className="h-4 w-4 text-blue-400" />}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={handleCopyEcdhPrivateKey}
-                  className="border-gray-700"
-                >
-                  {copiedPrivateKey ? <CircleCheckBig style={{ width: '16px', height: '16px', color: '#60a5fa' }} /> : <Copy className="h-4 w-4 text-blue-400" />}
-                </Button>
-                
-              </div>
-              {copiedPrivateKey && (
-                <p className="text-xs text-green-400">Private key copied!</p>
-              )}
-            </div>
-
             {/* Public Key */}
             <div className="space-y-2">
               <Label className="text-blue-400">Public Key (Share with others)</Label>
@@ -851,6 +915,17 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
               </div>
               {copiedPublicKey && (
                 <p className="text-xs text-green-400">Public key copied!</p>
+              )}
+              {publicKeyFingerprints[String(userId)] && (
+                <div className="space-y-1">
+                  <Label className="text-xs text-gray-300">SHA-256 fingerprint</Label>
+                  <p className="break-all font-mono text-xs text-gray-200">
+                    {publicKeyFingerprints[String(userId)]}
+                  </p>
+                  <p className="text-xs text-gray-400">
+                    Share this fingerprint through a separate trusted channel so participants can verify your key.
+                  </p>
+                </div>
               )}
             </div>
           </CardContent>
@@ -901,7 +976,9 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
         <CardHeader>
           <CardTitle className="text-base text-white">Other Participants Keys</CardTitle>
           <CardDescription className="text-gray-300">
-            Manually add or manage other participants public keys
+            Compare each SHA-256 fingerprint with that participant using a
+            separate trusted channel. ECDH will not use keys until they are
+            verified on this device.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -959,11 +1036,47 @@ const ECDHEncryption = ({ conversationId, userId, socketRef, hasUserKey, setHasU
                         <div className="flex-1 min-w-0">
                           <p className="text-xs text-gray-400 mb-1">User ID: {key.userId}</p>
                           <p className="text-xs text-gray-300 font-mono truncate">{key.publicKey}</p>
+                          <p className="mt-2 text-xs text-gray-400">SHA-256 fingerprint</p>
+                          <p className="break-all font-mono text-xs text-blue-200">
+                            {publicKeyFingerprints[String(key.userId)] || "Calculating..."}
+                          </p>
+                          <p className={`mt-1 text-xs ${
+                            isParticipantPublicKeyVerified(
+                              conversationId,
+                              key.userId,
+                              key.publicKey
+                            )
+                              ? "text-green-400"
+                              : "text-yellow-300"
+                          }`}>
+                            {isParticipantPublicKeyVerified(
+                              conversationId,
+                              key.userId,
+                              key.publicKey
+                            )
+                              ? "Fingerprint verified on this device"
+                              : "Not verified — encryption and decryption are blocked"}
+                          </p>
                           {key.timestamp && (
                             <p className="text-xs text-gray-500 mt-1">
                               Added: {new Date(key.timestamp).toLocaleString()}
                             </p>
                           )}
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={!publicKeyFingerprints[String(key.userId)]}
+                            onClick={() => handleVerifyParticipantKey(key)}
+                            className="mt-2 border-blue-500/40 text-blue-200 hover:bg-blue-900/50"
+                          >
+                            {isParticipantPublicKeyVerified(
+                              conversationId,
+                              key.userId,
+                              key.publicKey
+                            )
+                              ? "Verify changed key"
+                              : "Verify fingerprint"}
+                          </Button>
                         </div>
                         <Button
                           variant="ghost"

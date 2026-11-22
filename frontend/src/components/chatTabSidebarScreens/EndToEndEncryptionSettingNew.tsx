@@ -31,6 +31,12 @@ const EndToEndEncryptionSetting = ({ onClose }: { onClose: () => void }): JSX.El
   const otherUserId = Array.isArray(participant)
     ? participant.find((item: any) => String(item?._id || item) !== String(userId))?._id
     : participant?._id;
+  const otherParticipant = Array.isArray(participant)
+    ? participant.find((item: any) => String(item?._id || item) !== String(userId))
+    : participant;
+  const currentUserName = user?.name || user?.username || '';
+  const otherParticipantName =
+    otherParticipant?.name || otherParticipant?.username || '';
   const [error, setError] = useState<string>('');
   const [hasUserKey, setHasUserKey] = useState<boolean>(false);
   const [keyVerified, setKeyVerified] = useState<boolean>(false);
@@ -192,6 +198,8 @@ const EndToEndEncryptionSetting = ({ onClose }: { onClose: () => void }): JSX.El
             socketRef={socketRef}
             currentUserId={userId}
             otherUserId={otherUserId}
+            currentUserName={currentUserName}
+            otherParticipantName={otherParticipantName}
           />
         )}
 

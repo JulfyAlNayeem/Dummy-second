@@ -35,7 +35,7 @@ export class EncryptionGateway {
   /**
    * Handle encryption key exchange
    */
-  async handleExchangeKey(socket, { conversationId, publicKey }, callback) {
+  async handleExchangeKey(socket, { conversationId, publicKey, identityPublicKey, keySignature }, callback) {
     try {
       const userId = socket.user?.id || socket.user?._id;
       
@@ -77,7 +77,7 @@ export class EncryptionGateway {
           ...socket.user
         },
         params: { conversationId },
-        body: { publicKey }
+        body: { publicKey, identityPublicKey, keySignature }
       };
       
       // Save to database first
@@ -100,6 +100,8 @@ export class EncryptionGateway {
         conversationId,
         userId,
         publicKey,
+        identityPublicKey,
+        keySignature,
         keyId: savedKeyData.keyId,
         keyVersion: savedKeyData.keyVersion
       });
@@ -178,7 +180,7 @@ export class EncryptionGateway {
   /**
    * Handle key generated notification
    */
-  async handleKeyGenerated(socket, { conversationId, publicKey, keyId, keyVersion }) {
+  async handleKeyGenerated(socket, { conversationId, publicKey, identityPublicKey, keySignature, keyId, keyVersion }) {
     const userId = socket.user?.id;
     
     // Broadcast to conversation with publicKey so others can decrypt
@@ -186,6 +188,8 @@ export class EncryptionGateway {
       conversationId,
       userId,
       publicKey,
+      identityPublicKey,
+      keySignature,
       keyId,
       keyVersion
     });

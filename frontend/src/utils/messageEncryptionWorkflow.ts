@@ -32,15 +32,23 @@ function isEncrypted(message: any): boolean {
 
 // Initialize conversation keys if they don't exist
 async function initializeConversationKeys(conversationId: any, userId: any): Promise<any> {
+  const { signECDHPublicKey } = await import('./ecdhKeyStore');
   if (!hasKeys(conversationId, userId)) {
-    const { publicKey, privateKey } = await generateKeyPair();
-    storePrivateKey(conversationId, userId, privateKey);
+    const { publicKey, privateKeyId, identityPublicKey, keySignature } =
+      await generateKeyPair(conversationId, userId);
+    storePrivateKey(conversationId, userId, privateKeyId);
     storeUserPublicKey(conversationId, userId, publicKey);
-    return { publicKey, privateKey };
+    return { publicKey, privateKey: null, privateKeyId, identityPublicKey, keySignature };
   }
+  const publicKey = getUserPublicKey(conversationId, userId);
+  const identity =
+    publicKey
+      ? await signECDHPublicKey(conversationId, userId, publicKey)
+      : { identityPublicKey: null, keySignature: null };
   return {
-    publicKey: getUserPublicKey(conversationId, userId),
-    privateKey: null // Don't expose private key
+    publicKey,
+    privateKey: null,
+    ...identity,
   };
 }
 
@@ -66,12 +74,18 @@ export async function prepareAndEncryptMessage({
 
   try {
     // STEP 1: Ensure we have our keys initialized
-    const { publicKey } = await initializeConversationKeys(conversationId, currentUserId);
+    const { publicKey, identityPublicKey, keySignature } =
+      await initializeConversationKeys(conversationId, currentUserId);
 
     // STEP 2: Exchange our public key with the server
     if (publicKey && exchangeKeyMutation) {
       try {
-        await exchangePublicKey(conversationId, publicKey);
+        await exchangePublicKey(
+          conversationId,
+          publicKey,
+          identityPublicKey,
+          keySignature
+        );
       } catch (error) {
         console.warn('⚠️ Public key exchange failed, but continuing...', error);
       }

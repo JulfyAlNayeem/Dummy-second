@@ -1,5 +1,69 @@
 import Conversation from "../../common/models/conversationModel.js";
 import { isValidObjectId } from "mongoose";
+import { createPublicKey, verify } from "node:crypto";
+
+function base64ToBytes(value) {
+  if (typeof value !== "string" || value.length > 65536) return null;
+  try {
+    return Buffer.from(value, "base64");
+  } catch {
+    return null;
+  }
+}
+
+function derEncodeEcSignature(p1363Signature) {
+  if (!Buffer.isBuffer(p1363Signature) || p1363Signature.length !== 64) {
+    return null;
+  }
+  const r = p1363Signature.subarray(0, 32);
+  const s = p1363Signature.subarray(32, 64);
+  const derInteger = (bytes) => {
+    let normalized = bytes;
+    while (normalized.length > 1 && normalized[0] === 0) {
+      normalized = normalized.subarray(1);
+    }
+    const content = normalized[0] & 0x80
+      ? Buffer.concat([Buffer.from([0]), normalized])
+      : normalized;
+    return Buffer.concat([Buffer.from([0x02, content.length]), content]);
+  };
+  const sequence = Buffer.concat([derInteger(r), derInteger(s)]);
+  return Buffer.concat([
+    Buffer.from([0x30, sequence.length]),
+    sequence,
+  ]);
+}
+
+function verifyIdentityBinding({
+  conversationId,
+  userId,
+  publicKey,
+  identityPublicKey,
+  keySignature,
+}) {
+  const publicKeyBytes = base64ToBytes(publicKey);
+  const identityBytes = base64ToBytes(identityPublicKey);
+  const signatureBytes = base64ToBytes(keySignature);
+  if (!publicKeyBytes || !identityBytes || !signatureBytes) return false;
+  if (publicKeyBytes.length !== 65 || publicKeyBytes[0] !== 4) return false;
+
+  try {
+    const publicKeyObject = createPublicKey({
+      key: identityBytes,
+      format: "der",
+      type: "spki",
+    });
+    const signatureDer = derEncodeEcSignature(signatureBytes);
+    if (!signatureDer) return false;
+    const payload = Buffer.from(
+      `${conversationId}\n${userId}\n${publicKey}`,
+      "utf8"
+    );
+    return verify("sha256", payload, publicKeyObject, signatureDer);
+  } catch {
+    return false;
+  }
+}
 
 // Exchange public key for a specific conversation
 export const exchangeConversationKey = async (req, res) => {
@@ -11,12 +75,16 @@ export const exchangeConversationKey = async (req, res) => {
     // Ensure publicKey is declared before assignment to avoid ReferenceError
     let publicKey;
 
+    let identityPublicKey;
+    let keySignature;
     if (typeof req.body === 'string') {
       publicKey = req.body;
     } else if (Buffer.isBuffer(req.body)) {
       publicKey = req.body.toString();
     } else if (typeof req.body === 'object' && req.body.publicKey) {
       publicKey = req.body.publicKey;
+      identityPublicKey = req.body.identityPublicKey;
+      keySignature = req.body.keySignature;
     } else {
       publicKey = undefined;
     }
@@ -26,6 +94,15 @@ export const exchangeConversationKey = async (req, res) => {
     return res.status(400).json({
       success: false,
       message: 'Public key is required and must be a string'
+    });
+  }
+  if (
+    typeof identityPublicKey !== "string" ||
+    typeof keySignature !== "string"
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Identity public key and signature are required"
     });
   }
 // console.log(conversationId)
@@ -65,6 +142,20 @@ export const exchangeConversationKey = async (req, res) => {
       });
     }
 
+    const verifiedBinding = verifyIdentityBinding({
+      conversationId,
+      userId: userId.toString(),
+      publicKey,
+      identityPublicKey,
+      keySignature,
+    });
+    if (!verifiedBinding) {
+      return res.status(400).json({
+        success: false,
+        message: "ECDH public key signature is invalid"
+      });
+    }
+
 
     // Generate unique key identifier
     const keyId = `key_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -96,6 +187,8 @@ export const exchangeConversationKey = async (req, res) => {
     // Store single active key (no history)
     const newKey = {
       publicKey: publicKey,
+      identityPublicKey,
+      keySignature,
       keyId: keyId,
       keyVersion: currentVersion + 1,
       exchangedAt: new Date(),
@@ -242,6 +335,8 @@ export const getParticipantKey = async (req, res) => {
     // Single key format (simplified - no history)
     const keyInfo = {
       publicKey: userKeyData.publicKey,
+      identityPublicKey: userKeyData.identityPublicKey,
+      keySignature: userKeyData.keySignature,
       keyId: userKeyData.keyId,
       keyVersion: userKeyData.keyVersion,
       exchangedAt: userKeyData.exchangedAt,
@@ -334,6 +429,8 @@ export const getConversationKeys = async (req, res) => {
             participantKeys.push({
               userId: userId,
               publicKey: keyData.publicKey,
+              identityPublicKey: keyData.identityPublicKey,
+              keySignature: keyData.keySignature,
               keyId: keyData.keyId,
               keyVersion: keyData.keyVersion,
               exchangedAt: keyData.exchangedAt,
@@ -351,6 +448,8 @@ export const getConversationKeys = async (req, res) => {
             participantKeys.push({
               userId: userId,
               publicKey: keyData.publicKey,
+              identityPublicKey: keyData.identityPublicKey,
+              keySignature: keyData.keySignature,
               keyId: keyData.keyId,
               keyVersion: keyData.keyVersion,
               exchangedAt: keyData.exchangedAt,
@@ -391,7 +490,11 @@ export const rotateConversationKey = async (req, res) => {
   try {
     const userId = req.user._id;
     const { conversationId } = req.params;
-    const { newPublicKey } = req.body;
+    const {
+      newPublicKey,
+      identityPublicKey,
+      keySignature,
+    } = req.body;
 
     // Handle "empty" conversation ID (no active conversation state)
     if (conversationId === "empty") {
@@ -437,6 +540,20 @@ export const rotateConversationKey = async (req, res) => {
       });
     }
 
+    const verifiedBinding = verifyIdentityBinding({
+      conversationId,
+      userId: userId.toString(),
+      publicKey: newPublicKey,
+      identityPublicKey,
+      keySignature,
+    });
+    if (!verifiedBinding) {
+      return res.status(400).json({
+        success: false,
+        message: "ECDH public key signature is invalid"
+      });
+    }
+
     // Check if user has existing key
     const currentKeyData = conversation.keyExchange?.participants?.get(userId.toString());
     
@@ -454,6 +571,8 @@ export const rotateConversationKey = async (req, res) => {
     conversation.keyExchange.participants.set(userId.toString(), {
       ...currentKeyData,
       publicKey: newPublicKey,
+      identityPublicKey,
+      keySignature,
       keyId: newKeyId,
       keyVersion: currentKeyData.keyVersion + 1,
       lastRotated: new Date()

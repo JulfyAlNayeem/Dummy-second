@@ -1,13 +1,28 @@
 // @ts-nocheck
 // messageEncryption.ts - Utility for key management (simplified)
 import { BASE_URL } from './baseUrls';
+import {
+  getPrivateCryptoKey as getStoredPrivateCryptoKey,
+  savePrivateCryptoKey,
+  deletePrivateCryptoKey,
+  importPrivateJwk,
+} from './ecdhKeyStore';
 
 
 // Simplified key storage format - store only active keys
-export function storeConversationKeys(conversationId: any, userId: any, { privateKey, publicKey, otherKeys = [] }: any): void {
+export function storeConversationKeys(conversationId: any, userId: any, { privateKey, privateKeyId, publicKey, otherKeys = [] }: any): void {
   const key = `conversationKeys_${conversationId}_${userId}`;
+  const existing = getConversationKeys(conversationId, userId);
+  const safePrivateKeyId =
+    privateKeyId ||
+    (typeof privateKey === 'string' && !privateKey.startsWith('{')
+      ? privateKey
+      : existing?.privateKeyId || null);
   const keysData = {
-    privateKey,
+    privateKey: safePrivateKeyId,
+    privateKeyId: safePrivateKeyId
+      ? `${conversationId}:${userId}`
+      : undefined,
     publicKey,
     otherKeys, // Array of { userId, publicKey, keyId, keyVersion, timestamp }
     updatedAt: new Date().toISOString()
@@ -44,7 +59,7 @@ export function updateOtherUserKeys(conversationId: any, userId: any, newOtherKe
 }
 
 // Add or update a single participant's key (simplified - single key only)
-export function addOrUpdateParticipantKey(conversationId: any, currentUserId: any, participantUserId: any, publicKey: any, keyId: any, keyVersion: any): void {
+export function addOrUpdateParticipantKey(conversationId: any, currentUserId: any, participantUserId: any, publicKey: any, keyId: any, keyVersion: any, identityPublicKey: any = null, keySignature: any = null): void {
   const keysData = getConversationKeys(conversationId, currentUserId) || {
     privateKey: null,
     publicKey: null,
@@ -57,6 +72,8 @@ export function addOrUpdateParticipantKey(conversationId: any, currentUserId: an
   const newKey = {
     userId: participantUserId,
     publicKey,
+    identityPublicKey,
+    keySignature,
     keyId: keyId || `key_${Date.now()}`,
     keyVersion: keyVersion || 1,
     timestamp: new Date().toISOString()
@@ -79,11 +96,152 @@ export function getParticipantAllKeys(conversationId: any, currentUserId: any, p
   const keysData = getConversationKeys(conversationId, currentUserId);
   if (!keysData || !keysData.otherKeys) return [];
   
-  const participantKey = keysData.otherKeys.find(k => k.userId === participantUserId);
-  if (!participantKey) return [];
+  const participantKey = keysData.otherKeys.find(
+    k => String(k.userId) === String(participantUserId)
+  );
+  if (
+    !participantKey ||
+    !isParticipantPublicKeyVerified(
+      conversationId,
+      participantUserId,
+      participantKey.publicKey
+    )
+  ) return [];
   
   // Return as array for compatibility with decryption logic
   return [participantKey];
+}
+
+function getParticipantKeyPinStorageKey(conversationId: any, participantUserId: any): string {
+  return `ecdh_verified_key_${conversationId}_${participantUserId}`;
+}
+
+export function getPinnedParticipantPublicKey(conversationId: any, participantUserId: any): string | null {
+  const stored = localStorage.getItem(
+    getParticipantKeyPinStorageKey(conversationId, participantUserId)
+  );
+  if (!stored) return null;
+  try {
+    const parsed = JSON.parse(stored);
+    return typeof parsed.publicKey === "string"
+      ? parsed.publicKey
+      : stored;
+  } catch {
+    return stored;
+  }
+}
+
+export function isParticipantPublicKeyVerified(
+  conversationId: any,
+  participantUserId: any,
+  publicKey: any
+): boolean {
+  if (!publicKey) return false;
+  const stored = localStorage.getItem(
+    getParticipantKeyPinStorageKey(conversationId, participantUserId)
+  );
+  if (!stored) return false;
+  try {
+    const parsed = JSON.parse(stored);
+    return (
+      typeof parsed.publicKey === "string" &&
+      parsed.publicKey === publicKey
+    );
+  } catch {
+    return stored === publicKey;
+  }
+}
+
+export function pinParticipantPublicKey(
+  conversationId: any,
+  participantUserId: any,
+  publicKey: any,
+  identityPublicKey: any = null,
+  keySignature: any = null
+): void {
+  if (!conversationId || !participantUserId || !publicKey) {
+    throw new Error("A conversation, participant, and public key are required");
+  }
+  localStorage.setItem(
+    getParticipantKeyPinStorageKey(conversationId, participantUserId),
+    JSON.stringify({
+      publicKey,
+      identityPublicKey,
+      keySignature,
+    })
+  );
+}
+
+export function clearParticipantKeyPins(conversationId: any): void {
+  const prefix = `ecdh_verified_key_${conversationId}_`;
+  for (let index = localStorage.length - 1; index >= 0; index -= 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(prefix)) localStorage.removeItem(key);
+  }
+}
+
+export async function getPublicKeyFingerprint(publicKey: string): Promise<string> {
+  if (!globalThis.crypto?.subtle) {
+    throw new Error("Public-key fingerprinting requires Web Crypto");
+  }
+  const rawKey = Uint8Array.from(atob(publicKey), character =>
+    character.charCodeAt(0)
+  );
+  await crypto.subtle.importKey(
+    "raw",
+    rawKey,
+    { name: "ECDH", namedCurve: "P-256" },
+    false,
+    []
+  );
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", rawKey));
+  const hex = [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return hex.match(/.{1,4}/g)?.join(" ").toUpperCase() || hex.toUpperCase();
+}
+
+export async function getIdentityKeyFingerprint(
+  identityPublicKey: string
+): Promise<string> {
+  if (!identityPublicKey) throw new Error("Identity public key is missing");
+  const raw = Uint8Array.from(atob(identityPublicKey), char =>
+    char.charCodeAt(0)
+  );
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
+  const hex = [...digest].map(byte =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+  return hex.match(/.{1,4}/g)?.join(" ").toUpperCase() || hex.toUpperCase();
+}
+
+async function requireVerifiedParticipantKey(
+  conversationId: any,
+  participantUserId: any,
+  publicKey: any,
+  currentUserId: any
+): Promise<string> {
+  if (!isParticipantPublicKeyVerified(conversationId, participantUserId, publicKey)) {
+    throw new Error(
+      "Verify this participant's public-key fingerprint out of band before using ECDH"
+    );
+  }
+  const keysData = getConversationKeys(conversationId, currentUserId);
+  const participantKey = keysData?.otherKeys?.find(
+    key => String(key.userId) === String(participantUserId)
+  );
+  if (participantKey?.identityPublicKey && participantKey?.keySignature) {
+    const { verifyECDHBinding } = await import('./ecdhKeyStore');
+    const valid = await verifyECDHBinding(
+      conversationId,
+      participantUserId,
+      publicKey,
+      participantKey.identityPublicKey,
+      participantKey.keySignature
+    );
+    if (!valid) throw new Error("ECDH public key identity signature is invalid");
+  } else {
+    throw new Error("ECDH public key is missing an identity signature");
+  }
+  return publicKey;
 }
 
 // Get active key for a participant (simplified)
@@ -91,7 +249,9 @@ export function getParticipantActiveKey(conversationId: any, currentUserId: any,
   const keysData = getConversationKeys(conversationId, currentUserId);
   if (!keysData || !keysData.otherKeys) return null;
   
-  const participantKey = keysData.otherKeys.find(k => k.userId === participantUserId);
+  const participantKey = keysData.otherKeys.find(
+    k => String(k.userId) === String(participantUserId)
+  );
   return participantKey?.publicKey || null;
 }
 
@@ -99,26 +259,76 @@ export function getParticipantActiveKey(conversationId: any, currentUserId: any,
 
 // Helper to store private key in localStorage
 export function storePrivateKey(conversationId: any, userId: any, privateKey: any): void {
-  // console.log('💾 Storing private key in new structure:', { conversationId, userId });
-  
-  // Only update in new structure (no longer storing in legacy privateKey_ format)
   const keysData = getConversationKeys(conversationId, userId) || {
     publicKey: null,
     otherKeys: []
   };
-  keysData.privateKey = privateKey;
+  if (typeof privateKey === 'string') {
+    if (privateKey.startsWith('{')) {
+      importPrivateJwk(privateKey)
+        .then(async key => {
+          await savePrivateCryptoKey(conversationId, userId, key);
+          keysData.privateKey = `${conversationId}:${userId}`;
+          keysData.privateKeyId = `${conversationId}:${userId}`;
+          storeConversationKeys(conversationId, userId, keysData);
+          localStorage.removeItem(`privateKey_${conversationId}_${userId}`);
+        })
+        .catch(error => console.error('Failed to migrate private key:', error));
+      return;
+    }
+    if (privateKey === `${conversationId}:${userId}`) {
+      keysData.privateKey = privateKey;
+      keysData.privateKeyId = privateKey;
+      storeConversationKeys(conversationId, userId, keysData);
+      return;
+    }
+  } else if (privateKey?.type === 'private') {
+    keysData.privateKey = `${conversationId}:${userId}`;
+    keysData.privateKeyId = `${conversationId}:${userId}`;
+    savePrivateCryptoKey(conversationId, userId, privateKey)
+      .catch(error => console.error('Failed to store private key:', error));
+    storeConversationKeys(conversationId, userId, keysData);
+  }
   storeConversationKeys(conversationId, userId, keysData);
 }
 
-// Helper to get private key from localStorage
-export function getPrivateKey(conversationId: any, userId: any): any {
-  // Try new structure first
+export async function getPrivateCryptoKey(
+  conversationId: any,
+  userId: any
+): Promise<CryptoKey | null> {
+  const stored = await getStoredPrivateCryptoKey(conversationId, userId);
+  if (stored) return stored;
+
   const keysData = getConversationKeys(conversationId, userId);
-  if (keysData?.privateKey) return keysData.privateKey;
-  
-  // Fallback to legacy
-  const key = `privateKey_${conversationId}_${userId}`;
-  return localStorage.getItem(key);
+  const legacyPrivateKey =
+    (typeof keysData?.privateKey === 'string' &&
+      keysData.privateKey.startsWith('{'))
+      ? keysData.privateKey
+      : localStorage.getItem(`privateKey_${conversationId}_${userId}`);
+
+  if (!legacyPrivateKey) return null;
+
+  try {
+    const privateKey = await importPrivateJwk(legacyPrivateKey);
+    await savePrivateCryptoKey(conversationId, userId, privateKey);
+    if (keysData) {
+      keysData.privateKey = `${conversationId}:${userId}`;
+      keysData.privateKeyId = `${conversationId}:${userId}`;
+      storeConversationKeys(conversationId, userId, keysData);
+    }
+    localStorage.removeItem(`privateKey_${conversationId}_${userId}`);
+    return privateKey;
+  } catch {
+    return null;
+  }
+}
+
+export async function removePrivateCryptoKey(
+  conversationId: any,
+  userId: any
+): Promise<void> {
+  await deletePrivateCryptoKey(conversationId, userId);
+  localStorage.removeItem(`privateKey_${conversationId}_${userId}`);
 }
 
 // Helper to store current user's public key in localStorage
@@ -149,24 +359,24 @@ export function getUserPublicKey(conversationId: any, userId: any): any {
 export function hasKeys(conversationId: any, userId: any): boolean {
   // Check new structured storage first
   const keys = getConversationKeys(conversationId, userId);
-  if (keys && keys.privateKey) {
+  if (keys && (keys.privateKeyId || keys.privateKey)) {
     return true;
   }
   
   // Fallback to legacy storage
-  return !!getPrivateKey(conversationId, userId);
+  return !!localStorage.getItem(`privateKey_${conversationId}_${userId}`);
 }
 
 // Helper to store participant's public key in localStorage (DEPRECATED - use addOrUpdateParticipantKey directly)
 // Keeping for backward compatibility but always uses new structured storage
-export function storeParticipantPublicKey(conversationId: any, participantUserId: any, publicKey: any, keyId: any = null, keyVersion: any = null, currentUserId: any = null): void {
+export function storeParticipantPublicKey(conversationId: any, participantUserId: any, publicKey: any, keyId: any = null, keyVersion: any = null, currentUserId: any = null, identityPublicKey: any = null, keySignature: any = null): void {
   if (!currentUserId) {
     console.warn('⚠️ storeParticipantPublicKey called without currentUserId. This is deprecated. Key will not be stored.');
     return;
   }
   
   // Always use new structured storage
-  addOrUpdateParticipantKey(conversationId, currentUserId, participantUserId, publicKey, keyId, keyVersion);
+  addOrUpdateParticipantKey(conversationId, currentUserId, participantUserId, publicKey, keyId, keyVersion, identityPublicKey, keySignature);
 }
 
 // Helper to get participant's active public key from localStorage (DEPRECATED)
@@ -252,6 +462,7 @@ export function clearConversationKeys(conversationId: any, currentUserId: any): 
   // Remove the new structured keys
   const conversationKeysKey = `conversationKeys_${conversationId}_${currentUserId}`;
   localStorage.removeItem(conversationKeysKey);
+  deletePrivateCryptoKey(conversationId, currentUserId).catch(() => {});
   
   // Note: Legacy keys (privateKey_, publicKey_, otherUser_publicKey_) are no longer created by the app
   // but may exist from old data. They can be manually cleaned up if needed.
@@ -286,11 +497,21 @@ export async function getOrFetchParticipantKey(conversationId: any, participantU
           forceRefresh = true; // Auto-refresh stale key
         } else {
           console.log(`✅ Using cached key for participant ${participantUserId} (${Math.round(keyAge / 1000)}s old)`);
-          return publicKey;
+          return await requireVerifiedParticipantKey(
+            conversationId,
+            participantUserId,
+            publicKey,
+            currentUserId
+          );
         }
       } else {
         console.log(`✅ Using cached key for participant ${participantUserId}`);
-        return publicKey;
+        return await requireVerifiedParticipantKey(
+          conversationId,
+          participantUserId,
+          publicKey,
+          currentUserId
+        );
       }
     }
   } else {
@@ -303,14 +524,26 @@ export async function getOrFetchParticipantKey(conversationId: any, participantU
     publicKey = await fetchParticipantKeyViaSocket(socket, conversationId, participantUserId, currentUserId, true);
     if (publicKey) {
       console.log('✅ Fetched key via socket');
-      return publicKey;
+      return await requireVerifiedParticipantKey(
+        conversationId,
+        participantUserId,
+        publicKey,
+        currentUserId
+      );
     }
   }
   
   // Fallback to API
   console.log('🔄 Fetching key via API (socket unavailable or failed)');
   publicKey = await fetchParticipantKey(conversationId, participantUserId, currentUserId);
-  return publicKey;
+  return publicKey
+    ? await requireVerifiedParticipantKey(
+        conversationId,
+        participantUserId,
+        publicKey,
+        currentUserId
+      )
+    : publicKey;
 }
 
 // Helper to fetch participant's public key from backend
@@ -363,7 +596,9 @@ export async function fetchParticipantKey(conversationId: any, userId: any, curr
             found.publicKey,
             found.keyId,
             found.keyVersion,
-            currentUserId
+            currentUserId,
+            found.identityPublicKey,
+            found.keySignature
           );
         }
         return publicKey;
@@ -383,7 +618,9 @@ export async function fetchParticipantKey(conversationId: any, userId: any, curr
           found.publicKey,
           found.keyId,
           found.keyVersion,
-          currentUserId
+          currentUserId,
+          found.identityPublicKey,
+          found.keySignature
         );
       }
     }
@@ -466,7 +703,9 @@ export async function fetchConversationKeys(conversationId: any, currentUserId: 
               key.userId, 
               key.publicKey, 
               key.keyId, 
-              key.keyVersion
+              key.keyVersion,
+              key.identityPublicKey,
+              key.keySignature
             );
           }
         }
@@ -483,7 +722,12 @@ export async function fetchConversationKeys(conversationId: any, currentUserId: 
 }
 
 // Helper to exchange public key with backend
-export async function exchangePublicKey(conversationId: any, publicKey: any): Promise<any> {
+export async function exchangePublicKey(
+  conversationId: any,
+  publicKey: any,
+  identityPublicKey: any = null,
+  keySignature: any = null
+): Promise<any> {
   try {
     // Send as JSON so express.json() on the server can parse req.body.publicKey
     const response = await fetch(`${BASE_URL}conversations/${conversationId}/key-exchange`, {
@@ -492,7 +736,11 @@ export async function exchangePublicKey(conversationId: any, publicKey: any): Pr
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ publicKey }),
+      body: JSON.stringify({
+        publicKey,
+        identityPublicKey,
+        keySignature,
+      }),
     });
     if (!response.ok) throw new Error('Failed to exchange key');
     return await response.json();
@@ -507,18 +755,8 @@ export async function exchangePublicKey(conversationId: any, publicKey: any): Pr
 export async function storeOwnMessagePlaintext(conversationId: any, messageId: any, plaintext: any, userId: any): Promise<void> {
   const key = `ownMessages_${conversationId}`;
   try {
-    let dataToStore = plaintext; // Default to plaintext as fallback
-    
-    // Try to encrypt plaintext with own key before storing
-    try {
-      const { encryptForOwnStorage } = await import('./messageEncryption.ts');
-      const encryptedPlaintext = await encryptForOwnStorage(conversationId, plaintext, userId);
-      dataToStore = encryptedPlaintext;
-      console.log('🔒 Encrypted own message for storage');
-    } catch (encryptError) {
-      console.warn('⚠️ Encryption failed, storing as plaintext:', encryptError);
-      // dataToStore remains as plaintext
-    }
+    const { encryptForOwnStorage } = await import('./messageEncryption.ts');
+    const dataToStore = await encryptForOwnStorage(conversationId, plaintext, userId);
     
     // Get existing messages for this conversation
     const existing = localStorage.getItem(key);
@@ -532,7 +770,7 @@ export async function storeOwnMessagePlaintext(conversationId: any, messageId: a
     } else {
       messages.push({
         messageId,
-        data: dataToStore, // Can be encrypted or plaintext
+        data: dataToStore,
         createdAt: new Date().toISOString()
       });
     }
@@ -562,16 +800,10 @@ export async function getOwnMessagePlaintext(conversationId: any, messageId: any
       return null;
     }
     
-    // Try to decrypt if it's encrypted, otherwise return as-is (plaintext fallback)
-    try {
-      const { decryptFromOwnStorage } = await import('./messageEncryption.ts');
-      const decrypted = await decryptFromOwnStorage(conversationId, message.data, userId);
-      console.log('🔓 Decrypted own message from storage');
-      return decrypted;
-    } catch (decryptError) {
-      console.warn('⚠️ Decryption failed, returning data as-is:', decryptError);
-      return message.data; // Return as-is (might be plaintext)
-    }
+    const { decryptFromOwnStorage } = await import('./messageEncryption.ts');
+    const decrypted = await decryptFromOwnStorage(conversationId, message.data, userId);
+    console.log('🔓 Decrypted own message from storage');
+    return decrypted;
   } catch (error) {
     console.error('❌ Failed to retrieve own message:', error);
     return null;

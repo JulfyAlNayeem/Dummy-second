@@ -1,15 +1,20 @@
 // @ts-nocheck
 // --- ECDH + AES-GCM Encryption Helper ---
 import {
-  getPrivateKey,
-  getParticipantPublicKey
-} from "./messageEncryptionHelperFuction";
+  getPrivateCryptoKey,
+  savePrivateCryptoKey,
+  importPrivateJwk,
+} from "./ecdhKeyStore";
+import { signECDHPublicKey } from "./ecdhKeyStore";
 
 // Import shared corruption utilities
 import { addCorruption, removeCorruption } from "./corruptionUtils";
 
 // --- ECDH (P-256) Key Generation ---
-export async function generateKeyPair(): Promise<any> {
+export async function generateKeyPair(
+  conversationId?: string,
+  userId?: string
+): Promise<any> {
   // Check if crypto.subtle is available (requires HTTPS or localhost)
   if (!window.crypto || !window.crypto.subtle) {
     throw new Error('Web Crypto API is not available. ECDH encryption requires HTTPS or localhost. Please use Backend encryption method instead, or switch to HTTPS.');
@@ -21,7 +26,7 @@ export async function generateKeyPair(): Promise<any> {
       name: "ECDH",
       namedCurve: "P-256",
     },
-    true,
+    false,
     ["deriveKey", "deriveBits"]
   );
 
@@ -34,18 +39,55 @@ export async function generateKeyPair(): Promise<any> {
     String.fromCharCode(...new Uint8Array(publicKeyRaw))
   );
 
-  // Export private key as JWK JSON string
-  const privateKeyJwk = await window.crypto.subtle.exportKey(
-    "jwk",
-    keyPair.privateKey
-  );
-  const privateKeyJson = JSON.stringify(privateKeyJwk);
-  console.log("Generated Key Pair:", { publicKeyBase64, privateKeyJson });
+  if (conversationId && userId) {
+    await savePrivateCryptoKey(
+      conversationId,
+      userId,
+      keyPair.privateKey
+    );
+  }
+  const identity =
+    conversationId && userId
+      ? await signECDHPublicKey(conversationId, userId, publicKeyBase64)
+      : { identityPublicKey: null, keySignature: null };
   return {
-    publicKey: publicKeyBase64, // For backend and localStorage
-    privateKey: privateKeyJson, // For localStorage
+    publicKey: publicKeyBase64,
+    privateKey: null,
+    privateKeyId: conversationId && userId
+      ? `${conversationId}:${userId}`
+      : null,
     publicKeyForBackend: publicKeyBase64,
+    ...identity,
   };
+}
+
+export async function importPrivateKey(
+  conversationId: string,
+  userId: string,
+  jwkJson: string
+): Promise<CryptoKey> {
+  const privateKey = await importPrivateJwk(jwkJson);
+  await savePrivateCryptoKey(conversationId, userId, privateKey);
+  return privateKey;
+}
+
+export async function derivePublicKeyForPrivateJwk(
+  jwkJson: string
+): Promise<string> {
+  const jwk = JSON.parse(jwkJson);
+  if (!jwk.x || !jwk.y) {
+    throw new Error("Private JWK is missing P-256 public coordinates");
+  }
+  const decode = (value: string): Uint8Array => {
+    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+    return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
+  };
+  const raw = new Uint8Array(65);
+  raw[0] = 4;
+  raw.set(decode(jwk.x), 1);
+  raw.set(decode(jwk.y), 33);
+  return btoa(String.fromCharCode(...raw));
 }
 
 // --- ECDH + AES-GCM Encryption Helper ---
@@ -58,13 +100,11 @@ export async function encryptMessage(conversationId: any, text: any, currentUser
   // console.log('🔐 Encryption Debug:', { conversationId, currentUserId, otherUserId });
 
   // Import storage functions
-  const { getConversationKeys, getOrFetchParticipantKey } = await import('./messageEncryptionHelperFuction.ts');
-  
-  // Get our keys from new structured storage
-  const ourKeys = getConversationKeys(conversationId, currentUserId);
-  
-  if (!ourKeys || !ourKeys.privateKey) {
-    throw new Error("Missing our private key in localStorage for encryption");
+  const { getOrFetchParticipantKey } = await import('./messageEncryptionHelperFuction.ts');
+  const ourPrivateKey = await getPrivateCryptoKey(conversationId, currentUserId);
+
+  if (!ourPrivateKey) {
+    throw new Error("Missing non-extractable private key for encryption");
   }
 
   // ALWAYS force refresh from server to get latest public key (ignores cache)
@@ -80,16 +120,6 @@ export async function encryptMessage(conversationId: any, text: any, currentUser
   if (!theirPublicKeyBase64) {
     throw new Error("Missing recipient's public key for encryption");
   }
-
-  // Import our private key
-  const privateKeyJwk = JSON.parse(ourKeys.privateKey);
-  const ourPrivateKey = await window.crypto.subtle.importKey(
-    "jwk",
-    privateKeyJwk,
-    { name: "ECDH", namedCurve: "P-256" },
-    false,
-    ["deriveKey", "deriveBits"]
-  );
 
   // Import their public key
   const theirPublicKeyRaw = Uint8Array.from(atob(theirPublicKeyBase64), (c) =>
@@ -173,13 +203,16 @@ export async function decryptMessage(conversationId: any, payload: any, senderUs
   // console.log('🔓 Decryption Debug:', { conversationId, senderUserId, currentUserId, payload });
 
   // Import storage functions
-  const { getConversationKeys, getParticipantAllKeys } = await import('./messageEncryptionHelperFuction.ts');
-  
-  // Get our keys from new structured storage
-  const ourKeys = getConversationKeys(conversationId, currentUserId);
-  
-  if (!ourKeys || !ourKeys.privateKey) {
-    const error = `Missing our private key in localStorage for decryption`;
+  const {
+    getParticipantAllKeys,
+    getParticipantActiveKey,
+    isParticipantPublicKeyVerified,
+  } = await import('./messageEncryptionHelperFuction.ts');
+
+  const ourPrivateKey = await getPrivateCryptoKey(conversationId, currentUserId);
+
+  if (!ourPrivateKey) {
+    const error = `Missing non-extractable private key for decryption`;
     console.error('❌', error);
     throw new Error(error);
   }
@@ -190,6 +223,23 @@ export async function decryptMessage(conversationId: any, payload: any, senderUs
   // console.log('🔑 Decryption Keys Available:', { hasOurPrivateKey: !!ourKeys.privateKey, senderKeysCount: allSenderKeys.length });
 
   if (allSenderKeys.length === 0) {
+    const senderPublicKey = getParticipantActiveKey(
+      conversationId,
+      currentUserId,
+      senderUserId
+    );
+    if (
+      senderPublicKey &&
+      !isParticipantPublicKeyVerified(
+        conversationId,
+        senderUserId,
+        senderPublicKey
+      )
+    ) {
+      throw new Error(
+        "Verify the sender's public-key fingerprint out of band before decrypting ECDH messages"
+      );
+    }
     const error = `No keys found for sender ${senderUserId}`;
     console.error('❌', error);
     throw new Error(error);
@@ -200,9 +250,22 @@ export async function decryptMessage(conversationId: any, payload: any, senderUs
   
   for (const keyData of allSenderKeys) {
     try {
+      const { verifyECDHBinding } = await import('./ecdhKeyStore');
+      const bindingValid = await verifyECDHBinding(
+        conversationId,
+        senderUserId,
+        keyData.publicKey,
+        keyData.identityPublicKey,
+        keyData.keySignature
+      );
+      if (!bindingValid) {
+        throw new Error(
+          "ECDH public key identity signature is invalid"
+        );
+      }
       // console.log(`🔄 Trying decryption with key version ${keyData.keyVersion}...`);
       const decrypted = await decryptMessageWithKeys(
-        ourKeys.privateKey, 
+        ourPrivateKey,
         keyData.publicKey, 
         payload,
         conversationId // Pass conversationId for corruption removal
@@ -223,7 +286,7 @@ export async function decryptMessage(conversationId: any, payload: any, senderUs
 
 // --- ECDH + AES-GCM Decryption Helper (raw keys) ---
 export async function decryptMessageWithKeys(
-  ourPrivateKeyJson: any,
+  ourPrivateKey: CryptoKey,
   theirPublicKeyBase64: any,
   payload: any,
   conversationId: any = null // Optional: for corruption removal
@@ -232,16 +295,6 @@ export async function decryptMessageWithKeys(
   if (!window.crypto || !window.crypto.subtle) {
     throw new Error('Web Crypto API is not available. ECDH decryption requires HTTPS or localhost.');
   }
-
-  // Import our private key
-  const privateKeyJwk = JSON.parse(ourPrivateKeyJson);
-  const ourPrivateKey = await window.crypto.subtle.importKey(
-    "jwk",
-    privateKeyJwk,
-    { name: "ECDH", namedCurve: "P-256" },
-    false,
-    ["deriveKey", "deriveBits"]
-  );
 
   // Import their public key
   const theirPublicKeyRaw = Uint8Array.from(atob(theirPublicKeyBase64), (c) =>
@@ -346,24 +399,16 @@ export async function decryptMessageWithKeys(
 
 // --- Encrypt plaintext for own storage (using own key pair) ---
 export async function encryptForOwnStorage(conversationId: any, text: any, userId: any): Promise<any> {
-  try {
-    // Get our own keys
-    const ourPrivateKeyJson = getPrivateKey(conversationId, userId);
-    const { getUserPublicKey } = await import('./messageEncryptionHelperFuction.ts');
-    const ourPublicKeyBase64 = getUserPublicKey(conversationId, userId);
-    
-    if (!ourPrivateKeyJson || !ourPublicKeyBase64) {
-      console.warn('⚠️ Missing own keys for storage encryption, storing as plaintext');
-      return text; // Fallback to plaintext if keys missing
-    }
-    
-    // Encrypt using our own key pair (we can decrypt with our private key)
-    const encrypted = await encryptMessageWithKeys(ourPrivateKeyJson, ourPublicKeyBase64, text);
-    return JSON.stringify(encrypted); // Return as JSON string
-  } catch (error) {
-    console.error('Failed to encrypt for own storage:', error);
-    return text; // Fallback to plaintext on error
+  const { getUserPublicKey } = await import('./messageEncryptionHelperFuction.ts');
+  const ourPublicKeyBase64 = getUserPublicKey(conversationId, userId);
+  const ourPrivateKey = await getPrivateCryptoKey(conversationId, userId);
+
+  if (!ourPrivateKey || !ourPublicKeyBase64) {
+    throw new Error("Cannot store own message without encryption keys");
   }
+
+  const encrypted = await encryptMessageWithKeys(ourPrivateKey, ourPublicKeyBase64, text);
+  return JSON.stringify(encrypted);
 }
 
 // --- Decrypt from own storage (using own key pair) ---
@@ -372,43 +417,30 @@ export async function decryptFromOwnStorage(conversationId: any, encryptedData: 
     // Try to parse as JSON (encrypted)
     const payload = typeof encryptedData === 'string' ? JSON.parse(encryptedData) : encryptedData;
     
-    // If not a valid encrypted payload, return as-is (might be plaintext fallback)
     if (!payload.ciphertext || !payload.iv || !payload.salt) {
-      return encryptedData; // Return plaintext
+      throw new Error("Stored own message is not encrypted");
     }
     
     // Get our own keys
-    const ourPrivateKeyJson = getPrivateKey(conversationId, userId);
     const { getUserPublicKey } = await import('./messageEncryptionHelperFuction.ts');
     const ourPublicKeyBase64 = getUserPublicKey(conversationId, userId);
+    const ourPrivateKey = await getPrivateCryptoKey(conversationId, userId);
     
-    if (!ourPrivateKeyJson || !ourPublicKeyBase64) {
-      console.warn('⚠️ Missing own keys for storage decryption');
-      return '[Encrypted - keys missing]';
+    if (!ourPrivateKey || !ourPublicKeyBase64) {
+      throw new Error("Cannot decrypt stored own message without encryption keys");
     }
     
     // Decrypt using our own key pair
-    const decrypted = await decryptMessageWithKeys(ourPrivateKeyJson, ourPublicKeyBase64, payload);
+    const decrypted = await decryptMessageWithKeys(ourPrivateKey, ourPublicKeyBase64, payload);
     return decrypted;
   } catch (error) {
     console.error('Failed to decrypt from own storage:', error);
-    // If it's not JSON or decryption fails, it might be plaintext
-    return typeof encryptedData === 'string' ? encryptedData : '[Decryption failed]';
+    throw error;
   }
 }
 
 // --- Helper to encrypt message with raw keys (reusable) ---
-async function encryptMessageWithKeys(privateKeyJson: any, publicKeyBase64: any, text: any): Promise<any> {
-  // Import our private key
-  const privateKeyJwk = JSON.parse(privateKeyJson);
-  const ourPrivateKey = await window.crypto.subtle.importKey(
-    "jwk",
-    privateKeyJwk,
-    { name: "ECDH", namedCurve: "P-256" },
-    false,
-    ["deriveKey", "deriveBits"]
-  );
-
+async function encryptMessageWithKeys(ourPrivateKey: CryptoKey, publicKeyBase64: any, text: any): Promise<any> {
   // Import public key
   const publicKeyRaw = Uint8Array.from(atob(publicKeyBase64), (c) =>
     c.charCodeAt(0)

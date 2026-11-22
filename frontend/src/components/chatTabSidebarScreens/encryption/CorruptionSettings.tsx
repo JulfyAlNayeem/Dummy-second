@@ -30,6 +30,8 @@ type Props = {
   conversationId: string;
   currentUserId: string;
   otherUserId?: string;
+  currentUserName: string;
+  otherParticipantName: string;
 };
 
 const DEFAULT_POSITION_COUNT = 5;
@@ -89,6 +91,8 @@ const CorruptionSettings = ({
   conversationId,
   currentUserId,
   otherUserId,
+  currentUserName,
+  otherParticipantName,
 }: Props): JSX.Element => {
   const [senderId, setSenderId] = useState(currentUserId || "");
   const [configId, setConfigId] = useState("");
@@ -203,8 +207,13 @@ const CorruptionSettings = ({
       const anchor = document.createElement("a");
       const safeConversationId = conversationId.replace(/[^a-zA-Z0-9_-]/g, "_");
       const safeSenderId = senderId.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const safeCurrentUserName =
+        currentUserName.trim().replace(/[^a-zA-Z0-9_-]/g, "_") || "myname";
+      const safeOtherParticipantName =
+        otherParticipantName.trim().replace(/[^a-zA-Z0-9_-]/g, "_") ||
+        "otherparticipantname";
       anchor.href = objectUrl;
-      anchor.download = `v1-settings-${safeConversationId}-${safeSenderId}.json`;
+      anchor.download = `${safeCurrentUserName}_${safeOtherParticipantName}_v1-settings-${safeConversationId}-${safeSenderId}.json`;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();

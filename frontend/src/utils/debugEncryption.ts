@@ -53,7 +53,11 @@ export async function verifyKeysMatchServer(conversationId: any, currentUserId: 
     
     // Check our own key on server
     console.log('\n🔍 Checking our own key on server...');
-    const ourPrivateKey = localStorage.getItem(`privateKey_${conversationId}_${currentUserId}`);
+    const { getPrivateCryptoKey } = await import('./ecdhKeyStore');
+    const ourPrivateKey = await getPrivateCryptoKey(
+      conversationId,
+      currentUserId
+    );
     const ourPublicKey = localStorage.getItem(`publicKey_${conversationId}_${currentUserId}`);
     
     if (!ourPrivateKey || !ourPublicKey) {

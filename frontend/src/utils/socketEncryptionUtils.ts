@@ -50,7 +50,9 @@ export const fetchKeysViaSocket = (socket: any, conversationId: any, currentUser
                     keyData.userId,
                     key.publicKey,
                     key.keyId,
-                    key.keyVersion
+                    key.keyVersion,
+                    key.identityPublicKey,
+                    key.keySignature
                   );
                 }
               });
@@ -62,7 +64,9 @@ export const fetchKeysViaSocket = (socket: any, conversationId: any, currentUser
                 keyData.userId,
                 keyData.publicKey,
                 keyData.keyId,
-                keyData.keyVersion
+                keyData.keyVersion,
+                keyData.identityPublicKey,
+                keyData.keySignature
               );
             }
           }
@@ -175,7 +179,15 @@ export const verifyKeyOnServer = (socket: any, conversationId: any): any => {
  * @param {string} keyId - Key identifier
  * @param {number} keyVersion - Key version number
  */
-export const broadcastKeyGeneration = (socket: any, conversationId: any, publicKey: any, keyId: any, keyVersion: any): any => {
+export const broadcastKeyGeneration = (
+  socket: any,
+  conversationId: any,
+  publicKey: any,
+  keyId: any,
+  keyVersion: any,
+  identityPublicKey: any = null,
+  keySignature: any = null
+): any => {
   if (!socket || !socket.connected) {
     console.warn('⚠️ Socket not connected, cannot broadcast key generation');
     return;
@@ -185,7 +197,9 @@ export const broadcastKeyGeneration = (socket: any, conversationId: any, publicK
     conversationId,
     publicKey,
     keyId,
-    keyVersion
+    keyVersion,
+    identityPublicKey,
+    keySignature
   });
 
   console.log('📢 Broadcasted new key generation:', {

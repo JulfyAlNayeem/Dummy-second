@@ -310,11 +310,17 @@ const MessageContainer = ({ messagesContainerRef, participant }: { messagesConta
         if (!userKeyExists) {
           console.log('⚠️ No keys found for current user, generating NEW keys...');
           try {
-            const { publicKey, privateKey, publicKeyForBackend } = await generateKeyPair();
-            storePrivateKey(conversationId, user._id, privateKey);
+            const { publicKey, privateKeyId, publicKeyForBackend, identityPublicKey, keySignature } =
+              await generateKeyPair(conversationId, user._id);
+            storePrivateKey(conversationId, user._id, privateKeyId);
             storeUserPublicKey(conversationId, user._id, publicKey);
             console.log('📤 Sending new public key to backend...');
-            await exchangePublicKey(conversationId, publicKeyForBackend);
+            await exchangePublicKey(
+              conversationId,
+              publicKeyForBackend,
+              identityPublicKey,
+              keySignature
+            );
             console.log('✅ Keys generated, stored locally, and public key sent to backend');
           } catch (error) {
             console.error('❌ Auto key generation failed:', error);
