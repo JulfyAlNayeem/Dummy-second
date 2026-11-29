@@ -194,7 +194,7 @@ const login = async (req, res) => {
     const accessToken = jwt.sign(
       { id: user._id },
       process.env.ACCESS_TOKEN_SECRET,
-      { expiresIn: "1d" }
+      { expiresIn: "30d" }
     );
     const refreshToken = jwt.sign(
       { id: user._id },
@@ -461,7 +461,7 @@ const refreshToken = async (req, res) => {
     const accessToken = jwt.sign(
       { id: decoded.id },
       process.env.ACCESS_TOKEN_SECRET,
-      { expiresIn: "15m" }
+      { expiresIn: "30d" }
     );
     const userId = decoded._id.toString();
     await storeToken(
