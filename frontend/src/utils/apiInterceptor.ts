@@ -1,11 +1,23 @@
 import axios from "axios";
-import { AUTH_URL } from "./baseUrls";
+import { AUTH_URL, BASE_URL } from "./baseUrls";
 
 const apiInterceptor = axios.create({
   withCredentials: true, // This sends cookies with every request
 });
 
-// No need to attach token in request interceptor - cookies are sent automatically
+apiInterceptor.interceptors.request.use((config) => {
+  if (typeof window === "undefined") return config;
+
+  const apiOrigin = new URL(BASE_URL, window.location.origin).origin;
+  const requestOrigin = new URL(config.url || "", window.location.origin).origin;
+  const token = window.sessionStorage.getItem("msg_token");
+
+  if (token && requestOrigin === apiOrigin) {
+    config.headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  return config;
+});
 
 // Response interceptor: refresh token logic
 apiInterceptor.interceptors.response.use(
@@ -48,6 +60,7 @@ apiInterceptor.interceptors.response.use(
         // Clear any stored auth data
         localStorage.removeItem('token');
         localStorage.removeItem('user');
+        sessionStorage.removeItem('msg_token');
         
         // Auth bootstrap handles an unauthenticated /me response through route state.
         if (

@@ -453,24 +453,27 @@ export const getUserThemeIndex = async (req, res) => {
 
 const refreshToken = async (req, res) => {
   try {
-    const { refresh_token } = getToken(req);
+    const { refresh_token } = await getToken(req);
     if (!refresh_token) {
       return res.status(401).json({ message: "Unauthorized" });
     }
     const decoded = jwt.verify(refresh_token, process.env.REFRESH_TOKEN_SECRET);
+    if (!decoded.id) {
+      return res.status(401).json({ message: "Invalid refresh token" });
+    }
     const accessToken = jwt.sign(
       { id: decoded.id },
       process.env.ACCESS_TOKEN_SECRET,
       { expiresIn: "30d" }
     );
-    const userId = decoded._id.toString();
+    const userId = decoded.id.toString();
     await storeToken(
       res,
       { access: accessToken, refresh: refreshToken },
       userId,
       req
     );
-    res.status(200).json({ accessToken });
+    res.status(200).json({ access: accessToken });
   } catch (error) {
     if (error.name === "TokenExpiredError") {
       return res.status(401).json({ message: "Refresh token expired" });

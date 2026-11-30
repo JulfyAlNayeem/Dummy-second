@@ -84,7 +84,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({ storage: storage });
 
-userRouter.get("/refresh-token", refreshToken);
+userRouter.post("/refresh-token", refreshToken);
 userRouter.post("/register", upload.single("image"), register);
 userRouter.post("/login", isLogout, login);
 userRouter.post("/logout", isLogin, logout);

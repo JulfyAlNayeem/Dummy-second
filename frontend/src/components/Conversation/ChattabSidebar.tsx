@@ -177,6 +177,7 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
       toast.success("Logged out successfully", { duration: 3000 });
       dispatch(logout());
       localStorage.clear();
+      sessionStorage.removeItem("msg_token");
       navigate("/signin");
     } catch (error) {
       console.error("Error logging out:", error);
