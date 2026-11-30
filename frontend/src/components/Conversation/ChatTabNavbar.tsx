@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { BiArrowBack } from 'react-icons/bi';
 import ChattabActivePersonsSidebar from '../drawer/ChattabActivePersonsSidebar';
 import ThemeDrawer from '../drawer/ThemeDrawer';
@@ -25,6 +25,7 @@ const ChatTabNavbar = ({
   onBackClick
 }: any): JSX.Element => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user, socket }: any = useUserAuth();
   const [showActivePersons, setShowActivePersons] = React.useState<boolean>(false);
   const [activeUsers, setActiveUsers] = useState<any[]>([]); // State for active users
@@ -36,6 +37,14 @@ const ChatTabNavbar = ({
   const otherParticipant = !isGroup ? participants?.find((p) => p._id !== user._id) : null;
   const profileImage = newParticipant?.image || (isGroup ? group?.image : otherParticipant?.image) || defaultProfileImage;
   const displayName = newParticipant?.name || (isGroup ? group?.name : otherParticipant?.name) || 'Unknown';
+  const isEncryptionSettings = location.pathname.endsWith('/encryption');
+
+  const handleCloseSidebar = () => {
+    setSidebarOpen(false);
+    if (isEncryptionSettings) {
+      navigate(location.pathname.replace(/\/encryption\/?$/, ""));
+    }
+  };
 
   // Calling buttons are intentionally disabled.
   // const handleAudioCall = async () => {
@@ -173,8 +182,8 @@ const ChatTabNavbar = ({
       <ChatTabSidebar
         profileImage={profileImage}
         name={displayName}
-        isOpen={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
+        isOpen={sidebarOpen || isEncryptionSettings}
+        onClose={handleCloseSidebar}
       />
     </nav>
   );
