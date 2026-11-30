@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import axios from 'axios';
 
 interface UpdateCourseFormData {
-  id: string;
+  _id: string;
   teacher_name: string;
   student_name: string;
   course_duration: string;
@@ -11,7 +11,7 @@ interface UpdateCourseFormData {
 
 const UpdateCourse = (): JSX.Element => {
   const [formData, setFormData] = useState<UpdateCourseFormData>({
-    id: '',
+    _id: '',
     teacher_name: '',
     student_name: '',
     course_duration: '',
@@ -53,7 +53,7 @@ const UpdateCourse = (): JSX.Element => {
         <label>ID (for update only):</label>
         <input
           type="text"
-          name="id"
+          name="_id"
           value={formData._id}
           onChange={handleChange}
         />

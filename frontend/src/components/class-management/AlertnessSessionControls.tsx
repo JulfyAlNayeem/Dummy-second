@@ -177,7 +177,7 @@ export default function AlertnessSessionControls({ setIsModalOpen, classId, them
                 size="sm"
                 variant="destructive"
                 onClick={() => {
-                  toast.dismiss(t._id);
+                  toast.dismiss(t.id);
                   handleEndSession();
                 }}
                 className="w-full"

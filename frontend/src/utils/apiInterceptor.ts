@@ -49,8 +49,11 @@ apiInterceptor.interceptors.response.use(
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         
-        // Redirect to home page
-        if (typeof window !== 'undefined') {
+        // Auth bootstrap handles an unauthenticated /me response through route state.
+        if (
+          typeof window !== 'undefined' &&
+          !originalRequest.url?.includes("/me")
+        ) {
           window.location.href = '/';
         }
         

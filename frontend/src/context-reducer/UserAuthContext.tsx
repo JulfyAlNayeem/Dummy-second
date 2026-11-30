@@ -36,6 +36,7 @@ const UserAuthProvider = ({ children }: { children: React.ReactNode }): JSX.Elem
 
   const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
   const [allConversations, setAllConversations] = useState<any[]>([]);
+  const [authInitializing, setAuthInitializing] = useState(true);
   const [logoutMutation]: any = useLogoutMutation();
 
   // Single socket — all events go through /socket.io
@@ -170,56 +171,51 @@ const UserAuthProvider = ({ children }: { children: React.ReactNode }): JSX.Elem
 
   const fetchUserInfo = useCallback(
     async () => {
-      if (user) {
+      try {
+        const { data } = await apiInterceptor.get(`${AUTH_URL}me/`);
+        dispatch(setCredentials({ user: data.user }));
+        initializeSocket(data.user);
+
         try {
-          const { data } = await apiInterceptor.get(`${AUTH_URL}me/`);
-          dispatch(setCredentials({ user: data.user }));
-          initializeSocket(data.user);
-
-          try {
-            const missedResp = await apiInterceptor.get(`${BASE_URL}reminders/missed`);
-            const missed = missedResp.data?.reminders || [];
-            if (missed.length > 0) {
-              missed.forEach(r => {
-                try {
-                  const key = `missed_reminders_${r.conversationId}`;
-                  const existing = JSON.parse(localStorage.getItem(key) || '[]');
-                  const missedBy = Math.max(1, Math.floor((Date.now() - new Date(r.datetime)) / 60000));
-                  const item = { id: r._id, title: r.title, note: r.note, datetime: r.datetime, missedBy };
-                  if (!existing.find(e => e.id === item.id)) {
-                    existing.push(item);
-                    localStorage.setItem(key, JSON.stringify(existing));
-                  }
-                } catch (e) {
-                  console.error('Failed to store missed reminder in localStorage', e);
-                }
-              });
-
+          const missedResp = await apiInterceptor.get(`${BASE_URL}reminders/missed`);
+          const missed = missedResp.data?.reminders || [];
+          if (missed.length > 0) {
+            missed.forEach(r => {
               try {
-                const { toast } = await import('@/hooks/use-toast').then(m => m);
-                toast({ title: `You have ${missed.length} missed reminder${missed.length !== 1 ? 's' : ''}` });
+                const key = `missed_reminders_${r.conversationId}`;
+                const existing = JSON.parse(localStorage.getItem(key) || '[]');
+                const missedBy = Math.max(1, Math.floor((Date.now() - new Date(r.datetime)) / 60000));
+                const item = { id: r._id, title: r.title, note: r.note, datetime: r.datetime, missedBy };
+                if (!existing.find(e => e.id === item.id)) {
+                  existing.push(item);
+                  localStorage.setItem(key, JSON.stringify(existing));
+                }
               } catch (e) {
-                // ignore toast errors
+                console.error('Failed to store missed reminder in localStorage', e);
               }
+            });
+
+            try {
+              const { toast } = await import('@/hooks/use-toast').then(m => m);
+              toast({ title: `You have ${missed.length} missed reminder${missed.length !== 1 ? 's' : ''}` });
+            } catch (e) {
+              // ignore toast errors
             }
-          } catch (e) {
-            console.error('Failed to fetch missed reminders after login', e);
           }
-        } catch (error) {
-          if (error.response) {
-            dispatch(setCredentials({ user: null, isAuthenticated: false }));
-            if (error.response.status === 401 || error.response.status === 403) {
-              // Unauthenticated user
-            } else {
-              console.error("Server error:", error.response.status);
-            }
-          } else {
-            console.error("Network or unexpected error:", error);
-          }
+        } catch (e) {
+          console.error('Failed to fetch missed reminders after login', e);
+        }
+      } catch (error) {
+        if (error.response?.status === 401 || error.response?.status === 403) {
+          dispatch(logoutAction());
+        } else if (error.response) {
+          console.error("Server error:", error.response.status);
+        } else {
+          console.error("Network or unexpected error:", error);
         }
       }
     },
-    [dispatch, initializeSocket] // same as original — no `user` dep, so stable
+    [dispatch, initializeSocket]
   );
 
   const updateUserInfo = useCallback(
@@ -252,7 +248,7 @@ const UserAuthProvider = ({ children }: { children: React.ReactNode }): JSX.Elem
   );
 
   useEffect(() => {
-    fetchUserInfo();
+    fetchUserInfo().finally(() => setAuthInitializing(false));
 
     return () => {
       if (socket.current) {
@@ -269,7 +265,7 @@ const UserAuthProvider = ({ children }: { children: React.ReactNode }): JSX.Elem
         user,
         isAuthenticated,
         error: authError,
-        loading,
+        loading: loading || authInitializing,
         onlineUsers,
         registerUser,
         loginUser,
