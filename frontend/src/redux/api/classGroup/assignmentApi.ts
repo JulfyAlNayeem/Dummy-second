@@ -1,10 +1,12 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 import { BASE_URL } from "@/utils/baseUrls";
 
 const baseQuery = fetchBaseQuery({
   baseUrl: `${BASE_URL}class-group/assignments`,
   credentials: "include",
+  prepareHeaders: prepareAuthHeaders,
 });
 
 export const assignmentApi = createApi({

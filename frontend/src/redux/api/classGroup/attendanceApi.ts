@@ -1,10 +1,12 @@
 // @ts-nocheck
 import { BASE_URL } from "@/utils/baseUrls";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 
 const baseQuery = fetchBaseQuery({
   baseUrl: `${BASE_URL}class-group/attendance`,
   credentials: "include",
+  prepareHeaders: prepareAuthHeaders,
 });
 
 export const attendanceApi = createApi({

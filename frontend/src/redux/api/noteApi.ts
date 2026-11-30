@@ -1,12 +1,14 @@
 // @ts-nocheck
 import { BASE_URL } from "@/utils/baseUrls";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 
 export const noteApi = createApi({
   reducerPath: "notes",
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}notes`,
     credentials: "include",
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: ["Notes"],
   endpoints: (builder) => ({

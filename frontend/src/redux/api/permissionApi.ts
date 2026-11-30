@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 import { BASE_URL } from "@/utils/baseUrls";
 
 export const permissionApi = createApi({
@@ -7,6 +8,7 @@ export const permissionApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}permissions`,
     credentials: "include",
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: ["MessagePermissions"],
   endpoints: (builder) => ({

@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 import { BASE_URL } from "../../utils/baseUrls";
 
 export const messageApi = createApi({
@@ -7,6 +8,7 @@ export const messageApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}messages`,
     credentials: "include",
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: ["GetMessage, GetImageMessage, Message", "Conversation"],
   endpoints: (builder) => ({

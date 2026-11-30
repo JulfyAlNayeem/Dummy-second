@@ -1,10 +1,12 @@
 // @ts-nocheck
 import { BASE_URL } from "@/utils/baseUrls";
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 
 const baseQuery = fetchBaseQuery({
   baseUrl: `${BASE_URL}class-group/alertness`,
   credentials: 'include', // This sends cookies with every request
+  prepareHeaders: prepareAuthHeaders,
 });
 
 export const alertnessApi = createApi({

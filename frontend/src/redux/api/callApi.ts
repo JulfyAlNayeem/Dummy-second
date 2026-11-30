@@ -1,13 +1,24 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import { prepareAuthHeaders } from "@/utils/authHeaders";
+import { BASE_URL } from "@/utils/baseUrls";
 
 const CALLING_BASE_URL = import.meta.env.VITE_CALLING_URL || '/calling-api/';
+const prepareCallingAuthHeaders = (headers) => {
+  if (typeof window === "undefined") return headers;
+
+  const apiOrigin = new URL(BASE_URL, window.location.origin).origin;
+  const callingOrigin = new URL(CALLING_BASE_URL, window.location.origin).origin;
+
+  return callingOrigin === apiOrigin ? prepareAuthHeaders(headers) : headers;
+};
 
 export const callApi = createApi({
   reducerPath: 'callApi',
   baseQuery: fetchBaseQuery({
     baseUrl: CALLING_BASE_URL,
     credentials: 'include',
+    prepareHeaders: prepareCallingAuthHeaders,
   }),
   tagTypes: ['CallHistory', 'MissedCalls'],
   endpoints: (builder) => ({

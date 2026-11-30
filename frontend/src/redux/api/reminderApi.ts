@@ -1,15 +1,14 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { BASE_URL } from "@/utils/baseUrls";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 
 export const reminderApi = createApi({
   reducerPath: "reminderApi",
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}reminders`,
     credentials: "include", // Send cookies with requests
-    prepareHeaders: (headers) => {
-      return headers;
-    },
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: ["Reminder"],
   endpoints: (builder) => ({

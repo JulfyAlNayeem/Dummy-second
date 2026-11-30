@@ -1,6 +1,7 @@
 // @ts-nocheck
 import { BASE_URL } from "@/utils/baseUrls"
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react"
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 
 /**
  * Settings API slice for admin settings management
@@ -10,6 +11,7 @@ export const settingsApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}admin`,
     credentials: "include",
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: ["AdminSettings", "PublicSettings"],
   endpoints: (builder) => ({

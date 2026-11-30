@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 import { BASE_URL } from "@/utils/baseUrls";
 
 export const classManagementApi = createApi({
@@ -7,6 +8,7 @@ export const classManagementApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}class-group/`,
     credentials: "include",
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: [
     "Class",

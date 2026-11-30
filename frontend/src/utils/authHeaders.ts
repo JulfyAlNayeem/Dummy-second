@@ -1,6 +1,12 @@
-// With HTTP-only cookies, tokens are sent automatically
-// No need to manually add Authorization headers
 export const prepareAuthHeaders = (headers: any): any => {
-  // Cookies are handled automatically by the browser
+  const token =
+    typeof window !== "undefined"
+      ? window.sessionStorage.getItem("msg_token")
+      : null;
+
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
   return headers;
 };

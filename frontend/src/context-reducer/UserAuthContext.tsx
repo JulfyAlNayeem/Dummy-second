@@ -69,6 +69,9 @@ const UserAuthProvider = ({ children }: { children: React.ReactNode }): JSX.Elem
 
       const newSocket = io(socketUrl, {
         withCredentials: true,
+        auth: (callback) => {
+          callback({ token: sessionStorage.getItem("msg_token") });
+        },
         path: '/socket.io',
         reconnection: true,
         reconnectionDelay: 1000,

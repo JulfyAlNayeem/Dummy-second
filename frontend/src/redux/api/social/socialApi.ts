@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 import { BASE_URL } from "@/utils/baseUrls";
 
 export const socialApi = createApi({
@@ -7,6 +8,7 @@ export const socialApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}social`,
     credentials: "include",
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: ["Posts", "Post", "Stories", "Profile"],
   endpoints: (builder) => ({

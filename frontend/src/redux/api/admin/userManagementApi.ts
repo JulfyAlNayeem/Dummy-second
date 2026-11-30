@@ -1,5 +1,6 @@
 // @ts-nocheck
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 import { BASE_URL } from "@/utils/baseUrls";
 
 /**
@@ -11,6 +12,7 @@ export const userManagementApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}admin/user-management`,
     credentials: "include",
+    prepareHeaders: prepareAuthHeaders,
   }),
 
   tagTypes: ["User", "ScheduledDeletion", "InactiveUser", "UserList"],

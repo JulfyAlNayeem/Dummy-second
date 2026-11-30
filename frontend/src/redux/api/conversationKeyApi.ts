@@ -1,6 +1,7 @@
 // @ts-nocheck
 // API service for conversation key exchange
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import { prepareAuthHeaders } from "@/utils/authHeaders";
 
 import { BASE_URL } from '@/utils/baseUrls';
 
@@ -9,6 +10,7 @@ export const conversationKeyApi = createApi({
   baseQuery: fetchBaseQuery({
     baseUrl: `${BASE_URL}conversations/`,
     credentials: 'include',
+    prepareHeaders: prepareAuthHeaders,
   }),
   tagTypes: ['ConversationKeys'],
   endpoints: (builder) => ({
