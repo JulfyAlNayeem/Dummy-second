@@ -452,9 +452,19 @@ export const getUserThemeIndex = async (req, res) => {
 };
 
 const refreshToken = async (req, res) => {
+  const requestDetails = {
+    method: req.method,
+    path: (req.originalUrl || req.url).split("?")[0],
+    origin: req.get("origin") || null,
+    isIOS: /iPhone|iPad|iPod/i.test(req.headers["user-agent"] || ""),
+    hasAccessCookie: Boolean(req.cookies?.accessToken || req.cookies?.access_token),
+    hasRefreshCookie: Boolean(req.cookies?.refreshToken || req.cookies?.refresh_token),
+  };
+
   try {
     const { refresh_token } = await getToken(req);
     if (!refresh_token) {
+      console.warn("[auth] refresh rejected: no refresh token", requestDetails);
       return res.status(401).json({ message: "Unauthorized" });
     }
     const decoded = jwt.verify(refresh_token, process.env.REFRESH_TOKEN_SECRET);
@@ -475,6 +485,10 @@ const refreshToken = async (req, res) => {
     );
     res.status(200).json({ access: accessToken });
   } catch (error) {
+    console.warn("[auth] refresh rejected", {
+      ...requestDetails,
+      reason: error.name,
+    });
     if (error.name === "TokenExpiredError") {
       return res.status(401).json({ message: "Refresh token expired" });
     }

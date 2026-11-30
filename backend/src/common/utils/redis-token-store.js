@@ -31,7 +31,12 @@ const storeToken = async (res, token, userId, req) => {
   if (!res.headersSent) {
     res.cookie("access_token", access, accessCookieOptions);
     res.cookie("refresh_token", refresh, refreshCookieOptions);
-    console.log('Cookies set:', { access_token: !!access, refresh_token: !!refresh, accessCookieOptions, refreshCookieOptions });
+    console.log('Auth cookies set:', {
+      hasAccessCookie: Boolean(access),
+      hasRefreshCookie: Boolean(refresh),
+      accessCookieOptions,
+      refreshCookieOptions,
+    });
   } else {
     console.error("Headers already sent during storeToken");
   }
@@ -40,9 +45,12 @@ const storeToken = async (res, token, userId, req) => {
 const getToken = async (req) => {
   const redisClient = getRedisClient();
   const cookies = req.cookies || {};
-  console.log('Cookies received:', cookies);
   const access_token = cookies.access_token || null;
   const refresh_token = cookies.refresh_token || null;
+  console.log('Auth cookies received:', {
+    hasAccessCookie: Boolean(access_token),
+    hasRefreshCookie: Boolean(refresh_token),
+  });
 
   if (!access_token) {
     return { access_token: null, refresh_token };
@@ -54,14 +62,17 @@ const getToken = async (req) => {
 
     const storedAccess = await redisClient.get(`access_token_${userId}`);
     const storedRefresh = await redisClient.get(`refresh_token_${userId}`);
-    console.log('Redis tokens:', { storedAccess, storedRefresh });
+    console.log('Auth tokens found in Redis:', {
+      hasStoredAccessToken: Boolean(storedAccess),
+      hasStoredRefreshToken: Boolean(storedRefresh),
+    });
 
     return {
       access_token: storedAccess || access_token,
       refresh_token: storedRefresh || refresh_token
     };
   } catch (error) {
-    console.error("Token Decode Error:", { message: error.message, stack: error.stack });
+    console.warn("Access cookie verification failed:", { reason: error.name });
     return { access_token: null, refresh_token };
   }
 };
