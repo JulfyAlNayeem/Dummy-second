@@ -37,12 +37,12 @@ const ChatTabNavbar = ({
   const otherParticipant = !isGroup ? participants?.find((p) => p._id !== user._id) : null;
   const profileImage = newParticipant?.image || (isGroup ? group?.image : otherParticipant?.image) || defaultProfileImage;
   const displayName = newParticipant?.name || (isGroup ? group?.name : otherParticipant?.name) || 'Unknown';
-  const isEncryptionSettings = location.pathname.endsWith('/encryption');
+  const isConversationPanel = /\/(encryption|forms)\/?$/.test(location.pathname);
 
   const handleCloseSidebar = () => {
     setSidebarOpen(false);
-    if (isEncryptionSettings) {
-      navigate(location.pathname.replace(/\/encryption\/?$/, ""));
+    if (isConversationPanel) {
+      navigate(location.pathname.replace(/\/(encryption|forms)\/?$/, ""));
     }
   };
 
@@ -182,7 +182,7 @@ const ChatTabNavbar = ({
       <ChatTabSidebar
         profileImage={profileImage}
         name={displayName}
-        isOpen={sidebarOpen || isEncryptionSettings}
+        isOpen={sidebarOpen || isConversationPanel}
         onClose={handleCloseSidebar}
       />
     </nav>

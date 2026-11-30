@@ -48,6 +48,7 @@ import toast from 'react-hot-toast';
 import { useBlockUserMutation } from "@/redux/api/user/userApi";
 import { logout } from "@/redux/slices/authSlice";
 import EndToEndEncryptionSetting from "../chatTabSidebarScreens/EndToEndEncryptionSettingPage";
+import FormsPanel from "./ChatTabSidebar/Forms/FormsPanel";
 import ConversationReminders from "../chatTabSidebarScreens/remiders/ConversationReminders";
 import { useUpdateClassMutation } from '@/redux/api/classGroup/classApi';
 import { APP_ROUTES } from "@/routes/appRoutes/APP_ROUTES";
@@ -75,6 +76,7 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
   const location = useLocation();
   const { convId: routeConversationId } = useParams();
   const isEncryptionSettings = location.pathname.endsWith("/encryption");
+  const isFormsPage = location.pathname.endsWith("/forms");
   const { user }: any = useUserAuth();
   const [blockUser]: any = useBlockUserMutation();
   const callActions: any = useCall();
@@ -158,6 +160,10 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
     navigate(location.pathname.replace(/\/encryption\/?$/, ""));
   };
 
+  const handleCloseForms = () => {
+    navigate(location.pathname.replace(/\/forms\/?$/, ""));
+  };
+
   const handleReminders = () => {
     setOpen(true);
     setOpenSettingtext("reminders");
@@ -169,8 +175,12 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
   };
 
   const handleForms = () => {
-    onClose();
-    navigate(APP_ROUTES.FORMS_PAGE);
+    const targetConversationId = conversationId || routeConversationId;
+    if (!targetConversationId || targetConversationId === "empty" || targetConversationId === "new") {
+      toast.error("Forms are available after a conversation starts.");
+      return;
+    }
+    navigate(generatePath(APP_ROUTES.CONVERSATION_FORMS, { convId: targetConversationId }));
   };
 
   const handleLogout = async () => {
@@ -412,6 +422,15 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
         </div>
       )}
 
+      {isFormsPage && (
+        <div className="fixed top-0 right-0 w-full md:w-3/5 h-full z-[120] bg-gray-900 animate__animated animate__slideInRight">
+          <FormsPanel
+            conversationId={conversationId || routeConversationId}
+            onClose={handleCloseForms}
+          />
+        </div>
+      )}
+
       {/* Reminders Panel */}
       {open && openSettingtext === "reminders" && (
         <div className="fixed top-0 right-0 w-full md:w-3/5 h-full z-[120] bg-gray-900 animate__animated animate__slideInRight">
@@ -455,7 +474,7 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
       />
 
       {/* Sidebar */}
-      {!open && !isEncryptionSettings && (
+      {!open && !isEncryptionSettings && !isFormsPage && (
         <div
           className={`fixed top-0 right-0 w-72 h-full ${sheetColor[themeIndex] || sheetColor[0]} text-gray-100 rounded-tl-3xl rounded-bl-3xl overflow-y-auto shadow-2xl z-[120] animate__animated animate__slideInRight animate__faster`}
         >

@@ -10,6 +10,7 @@ export const APP_ROUTES = {
   CLASS_MANAGEMENT: "/e2ee/t2/55",
   CHAT_TAB: "/e2ee/t/:convId",
   ENCRYPTION_SETTINGS: "/e2ee/t/:convId/encryption",
+  CONVERSATION_FORMS: "/e2ee/t/:convId/forms",
   CHAT_TAB_ALT: "/e2ee/t2/:convId",
   ACCOUNT_SETTINGS: "/settings/account",
 
