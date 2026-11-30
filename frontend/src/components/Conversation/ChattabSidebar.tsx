@@ -69,12 +69,12 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
   const [isReportDialogOpen, setIsReportDialogOpen] = useState<boolean>(false);
 
   const { themeIndex = 0, conversationId, participant, isGroup }: any = useConversation() || {};
-  const isEncryptionSettings = location.pathname.endsWith("/encryption");
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
   const { convId: routeConversationId } = useParams();
+  const isEncryptionSettings = location.pathname.endsWith("/encryption");
   const { user }: any = useUserAuth();
   const [blockUser]: any = useBlockUserMutation();
   const callActions: any = useCall();
