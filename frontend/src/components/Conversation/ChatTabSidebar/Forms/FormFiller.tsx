@@ -98,7 +98,7 @@ const FormFiller = ({ assignment, onClose }: any): JSX.Element => {
           <Label className="text-gray-300 text-sm">Date for this submission</Label>
           <Input
             type="date"
-            readonly
+            disabled={true}
             value={dueDate}
             onChange={(e) => setDueDate(e.target.value)}
             className="bg-gray-800 border-gray-700 text-gray-100 w-48"
