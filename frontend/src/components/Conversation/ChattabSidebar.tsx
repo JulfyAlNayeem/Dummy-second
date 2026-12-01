@@ -411,7 +411,7 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
     <div>
       {/* Overlay */}
       <div
-        className="fixed inset-0 bg-black/50 z-[120] animate__animated animate__slideInRight"
+        className="fixed inset-y-0 left-0 md:left-[40%] right-0 bg-black/50 z-[120] animate__animated animate__slideInRight"
         onClick={onClose}
       />
 
