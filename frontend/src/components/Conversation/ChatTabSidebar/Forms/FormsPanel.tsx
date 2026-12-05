@@ -278,7 +278,7 @@ const FormListItem = ({
         <Button
           size="sm"
           variant="outline"
-          className="border-gray-600 text-gray-300 hover:bg-gray-700 gap-1"
+          className="border-blue-600 text-blue-300 hover:bg-blue-700 gap-1"
           onClick={onEdit}
         >
           <Pencil className="h-3.5 w-3.5" /> Edit
@@ -288,7 +288,7 @@ const FormListItem = ({
         <Button
           size="sm"
           variant="ghost"
-          className="text-red-400 hover:bg-red-500/10 gap-1"
+          className="text-white bg-red-500 hover:bg-red-300 gap-1"
           onClick={onDelete}
           disabled={isDeleting}
         >
@@ -298,7 +298,7 @@ const FormListItem = ({
       <Button
         size="sm"
         variant="outline"
-        className="border-blue-500/50 text-blue-400 hover:bg-blue-500/10"
+        className="border-green-500/50 text-white hover:bg-green-500/10"
         onClick={onAssign}
       >
         Assign
