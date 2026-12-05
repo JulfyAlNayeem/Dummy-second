@@ -250,7 +250,7 @@ const FormAssigner = ({ form, conversationId, onClose, onAssigned }: any): JSX.E
       {/* Footer */}
       <div className="border-t border-gray-700 p-4 flex gap-3 justify-end">
         <Button
-          variant="ghost"
+          variant="default"
           className="text-gray-400 hover:text-gray-100"
           onClick={onClose}
         >
@@ -258,6 +258,7 @@ const FormAssigner = ({ form, conversationId, onClose, onAssigned }: any): JSX.E
         </Button>
         <Button
           className="bg-blue-600 hover:bg-blue-700 text-white"
+          variant="default"
           onClick={handleAssign}
           disabled={isLoading || selectedAssignees.length === 0}
         >
