@@ -38,10 +38,12 @@ const AssignmentCard = ({ assignment, conversationId }: any): JSX.Element => {
   const [showReviewer, setShowReviewer] = useState<boolean>(false);
   const [showCalendar, setShowCalendar] = useState<boolean>(false);
 
-  const [deactivateAssignment]: any = useDeactivateAssignmentMutation();
+  const [deactivateAssignment, { isLoading: isDeactivating }]: any =
+    useDeactivateAssignmentMutation();
 
   const isAssigner =
-    assignment.assignedBy?._id?.toString() === user?._id?.toString();
+    (assignment.assigner?._id || assignment.assigner || assignment.assignedBy?._id)
+      ?.toString() === user?._id?.toString();
   const isAssignee = assignment.assignees?.some(
     (a: any) => (a.userId || a.user?._id || a._id)?.toString() === user?._id?.toString()
   );
@@ -49,11 +51,15 @@ const AssignmentCard = ({ assignment, conversationId }: any): JSX.Element => {
   const form = assignment.form;
 
   const handleDeactivate = async (): Promise<void> => {
+    if (!window.confirm("Deactivate this assignment? Assignees will no longer be able to submit responses.")) {
+      return;
+    }
+
     try {
       await deactivateAssignment(assignment._id).unwrap();
       toast.success("Assignment deactivated.");
-    } catch (err) {
-      toast.error("Failed to deactivate.");
+    } catch (error) {
+      toast.error(error?.data?.message || "Failed to deactivate assignment.");
     }
   };
 
@@ -200,8 +206,10 @@ const AssignmentCard = ({ assignment, conversationId }: any): JSX.Element => {
                 variant="ghost"
                 className="text-red-400 hover:bg-red-500/10 text-xs gap-1"
                 onClick={handleDeactivate}
+                disabled={isDeactivating}
               >
-                <XCircle className="h-3.5 w-3.5" /> Deactivate
+                <XCircle className="h-3.5 w-3.5" />
+                {isDeactivating ? "Deactivating..." : "Deactivate"}
               </Button>
             )}
           </div>

@@ -343,7 +343,7 @@ function FormRow({ form, onEdit, onArchive, showCreator = false }: any): JSX.Ele
             <Button
               size="sm"
               variant="outline"
-              className="border-gray-600 text-gray-300 hover:bg-gray-700 text-xs gap-1"
+              className="border-gray-600 bg-blue-500 text-white hover:bg-blue-400 text-xs gap-1"
               onClick={onEdit}
             >
               <Pencil className="h-3.5 w-3.5" /> Edit
