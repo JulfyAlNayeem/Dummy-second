@@ -278,7 +278,7 @@ const FormListItem = ({
         <Button
           size="sm"
           variant="default"
-          className="border-blue-600 text-blue-300 hover:bg-blue-700 gap-1"
+          className="border border-blue-500 bg-blue-600 text-white hover:bg-blue-300 gap-1"
           onClick={onEdit}
         >
           <Pencil className="h-3.5 w-3.5" /> Edit
