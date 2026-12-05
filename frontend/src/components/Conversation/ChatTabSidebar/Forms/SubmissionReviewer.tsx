@@ -106,7 +106,14 @@ const SubmissionDetail = ({ submissionId, assignment, onBack, onClose }: any): J
 
   const submission = subData?.submission;
   const form = assignment.form;
-  const fields = form?.fields || [];
+  const fields = submission?.fieldsSnapshot?.length
+    ? submission.fieldsSnapshot.map((field) => ({
+        _id: field.fieldId,
+        label: field.label,
+        type: field.type,
+        order: field.order,
+      }))
+    : form?.fields || [];
 
   // Local review state
   const [reviews, setReviews] = useState({});

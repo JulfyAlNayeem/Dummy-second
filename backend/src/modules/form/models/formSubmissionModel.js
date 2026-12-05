@@ -34,6 +34,29 @@ const answerSchema = new Schema({
   },
 });
 
+const fieldSnapshotSchema = new Schema(
+  {
+    fieldId: {
+      type: Schema.Types.ObjectId,
+      required: true,
+    },
+    label: {
+      type: String,
+      required: true,
+    },
+    type: {
+      type: String,
+      enum: ["yes_no", "text"],
+      required: true,
+    },
+    order: {
+      type: Number,
+      required: true,
+    },
+  },
+  { _id: false }
+);
+
 /**
  * Form Submission Schema
  * A single submission for a specific date against a form assignment.
@@ -65,6 +88,10 @@ const formSubmissionSchema = new Schema(
         validator: (v) => v.length >= 1,
         message: "A submission must have at least 1 answer.",
       },
+    },
+    fieldsSnapshot: {
+      type: [fieldSnapshotSchema],
+      default: [],
     },
     /**
      * Overall status derived from answer-level reviews:

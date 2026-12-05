@@ -26,6 +26,21 @@ const formFieldSchema = new Schema({
   },
 });
 
+const formFieldVersionSchema = new Schema({
+  effectiveFrom: {
+    type: Date,
+    required: true,
+  },
+  effectiveTo: {
+    type: Date,
+    required: true,
+  },
+  fields: {
+    type: [formFieldSchema],
+    required: true,
+  },
+});
+
 /**
  * Form Schema
  * A reusable form template that can be assigned as recurring tasks.
@@ -54,6 +69,13 @@ const formSchema = new Schema(
         validator: (v) => v.length >= 1,
         message: "A form must have at least 1 field.",
       },
+    },
+    fieldsEffectiveFrom: {
+      type: Date,
+    },
+    fieldHistory: {
+      type: [formFieldVersionSchema],
+      default: [],
     },
     isArchived: {
       type: Boolean,

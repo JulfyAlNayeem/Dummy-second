@@ -28,6 +28,32 @@ const validateFormFields = (fields) => {
   return null;
 };
 
+const startOfUtcDay = (date) => {
+  const day = new Date(date);
+  day.setUTCHours(0, 0, 0, 0);
+  return day;
+};
+
+const snapshotFields = (fields) =>
+  fields.map((field, index) => ({
+    fieldId: field._id,
+    label: field.label,
+    type: field.type,
+    order: field.order ?? index,
+  }));
+
+const getFieldsForDueDate = (form, dueDate) => {
+  const submissionDay = startOfUtcDay(dueDate);
+  const historicalVersion = form.fieldHistory?.find(
+    (version) =>
+      submissionDay >= new Date(version.effectiveFrom) &&
+      submissionDay < new Date(version.effectiveTo)
+  );
+
+  if (historicalVersion) return historicalVersion.fields;
+  return form.fields;
+};
+
 /**
  * Create a new form template
  */
@@ -62,6 +88,7 @@ export const createForm = async (req, res) => {
       name: name.trim(),
       visibility: visibility || "private",
       fields: orderedFields,
+      fieldsEffectiveFrom: startOfUtcDay(new Date()),
       creator: userId,
     });
 
@@ -146,7 +173,7 @@ export const getFormById = async (req, res) => {
 };
 
 /**
- * Update a form (creator only; question changes require no active assignments)
+ * Update a form (creator only; question edits are versioned by due date)
  */
 export const updateForm = async (req, res) => {
   try {
@@ -201,16 +228,39 @@ export const updateForm = async (req, res) => {
         );
 
       if (fieldsChanged) {
-        const activeAssignments = await FormAssignment.countDocuments({
+        const effectiveFrom = startOfUtcDay(new Date());
+        const previousEffectiveFrom = startOfUtcDay(
+          form.fieldsEffectiveFrom || form.createdAt || new Date(0)
+        );
+        const assignmentIds = await FormAssignment.distinct("_id", {
           form: formId,
-          isActive: true,
         });
-        if (activeAssignments > 0) {
-          return res.status(409).json({
-            message: "Deactivate active assignments before changing form questions.",
-          });
+
+        if (assignmentIds.length > 0) {
+          await FormSubmission.updateMany(
+            {
+              assignment: { $in: assignmentIds },
+              $or: [
+                { fieldsSnapshot: { $exists: false } },
+                { fieldsSnapshot: { $size: 0 } },
+              ],
+            },
+            { $set: { fieldsSnapshot: snapshotFields(form.fields) } }
+          );
         }
+
+        form.fieldHistory.push({
+          effectiveFrom: previousEffectiveFrom,
+          effectiveTo: effectiveFrom,
+          fields: form.fields.map((field, index) => ({
+            _id: field._id,
+            label: field.label,
+            type: field.type,
+            order: field.order ?? index,
+          })),
+        });
         form.fields = updatedFields;
+        form.fieldsEffectiveFrom = effectiveFrom;
       }
     }
 
@@ -332,7 +382,6 @@ export const getAssignmentsByConversation = async (req, res) => {
 
     const assignments = await FormAssignment.find({
       conversation: conversationId,
-      isActive: true,
     })
       .populate("form", "name fields visibility")
       .populate("assigner", "name")
@@ -356,7 +405,6 @@ export const getMyAssignments = async (req, res) => {
 
     const assignments = await FormAssignment.find({
       assignees: userId,
-      isActive: true,
     })
       .populate("form", "name fields")
       .populate("assigner", "name")
@@ -430,7 +478,12 @@ export const submitForm = async (req, res) => {
     }
 
     // Validate all fields answered
-    const formFields = assignment.form.fields;
+    const submissionDueDate = new Date(dueDate);
+    if (Number.isNaN(submissionDueDate.getTime())) {
+      return res.status(400).json({ message: "dueDate must be a valid date." });
+    }
+
+    const formFields = getFieldsForDueDate(assignment.form, submissionDueDate);
     for (const field of formFields) {
       const answer = answers.find(
         (a) => a.fieldId === field._id.toString()
@@ -451,8 +504,9 @@ export const submitForm = async (req, res) => {
     const submission = await FormSubmission.create({
       assignment: assignmentId,
       submitter: userId,
-      dueDate: new Date(dueDate),
+      dueDate: submissionDueDate,
       answers,
+      fieldsSnapshot: snapshotFields(formFields),
       status: "submitted",
     });
 

@@ -284,6 +284,11 @@ function AssignmentRow({ assignment, onFill, onCalendar }: any): JSX.Element {
           >
             {FREQUENCY_LABELS[assignment.frequency] || assignment.frequency}
           </Badge>
+          {assignment.isActive === false && (
+            <Badge variant="outline" className="border-gray-600 text-gray-400 text-[10px] px-1.5 py-0">
+              Inactive
+            </Badge>
+          )}
         </div>
         <div className="flex items-center gap-2 text-xs text-gray-400">
           <Users className="h-3 w-3" />
@@ -304,13 +309,15 @@ function AssignmentRow({ assignment, onFill, onCalendar }: any): JSX.Element {
         >
           <CalendarDays className="h-3.5 w-3.5" /> Calendar
         </Button>
-        <Button
-          size="sm"
-          className="bg-blue-600 hover:bg-blue-700 text-white gap-1 text-xs"
-          onClick={onFill}
-        >
-          <FileText className="h-3.5 w-3.5" /> Fill
-        </Button>
+        {assignment.isActive !== false && (
+          <Button
+            size="sm"
+            className="bg-blue-600 hover:bg-blue-700 text-white gap-1 text-xs"
+            onClick={onFill}
+          >
+            <FileText className="h-3.5 w-3.5" /> Fill
+          </Button>
+        )}
       </div>
     </div>
   );
@@ -342,8 +349,8 @@ function FormRow({ form, onEdit, onArchive, showCreator = false }: any): JSX.Ele
           {onEdit && (
             <Button
               size="sm"
-              variant="outline"
-              className="border-gray-600 bg-blue-500 text-white hover:bg-blue-400 text-xs gap-1"
+              variant="default"
+              className="border border-blue-500 bg-blue-600 text-white hover:bg-blue-500 text-xs gap-1"
               onClick={onEdit}
             >
               <Pencil className="h-3.5 w-3.5" /> Edit
