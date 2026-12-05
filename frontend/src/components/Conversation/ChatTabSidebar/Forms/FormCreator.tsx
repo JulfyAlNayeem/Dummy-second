@@ -19,8 +19,10 @@ import {
   SelectContent,
   SelectItem,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { useCreateFormMutation } from "@/redux/api/formApi";
+import {
+  useCreateFormMutation,
+  useUpdateFormMutation,
+} from "@/redux/api/formApi";
 import toast from "react-hot-toast";
 
 const FIELD_TYPES = [
@@ -32,14 +34,18 @@ const FIELD_TYPES = [
  * Form Creation screen.
  * Dynamic fields: add/remove questions with type selection.
  */
-const FormCreator = ({ onClose, onCreated }: any): JSX.Element => {
-  const [name, setName] = useState<string>('');
-  const [visibility, setVisibility] = useState<string>('private');
+const FormCreator = ({ onClose, onCreated, form }: any): JSX.Element => {
+  const [name, setName] = useState<string>(form?.name || '');
+  const [visibility, setVisibility] = useState<string>(form?.visibility || 'private');
   const [fields, setFields] = useState<any[]>([
-    { label: '', type: 'yes_no' },
+    ...(form?.fields?.map(({ label, type }) => ({ label, type })) || [
+      { label: '', type: 'yes_no' },
+    ]),
   ]);
 
   const [createForm, { isLoading }]: any = useCreateFormMutation();
+  const [updateForm, { isLoading: isUpdating }]: any = useUpdateFormMutation();
+  const isEditing = Boolean(form?._id);
 
   const addField = (): void => {
     setFields([...fields, { label: "", type: "yes_no" }]);
@@ -66,7 +72,7 @@ const FormCreator = ({ onClose, onCreated }: any): JSX.Element => {
     }
 
     try {
-      await createForm({
+      const formData = {
         name: name.trim(),
         visibility,
         fields: fields.map((f, i) => ({
@@ -74,12 +80,22 @@ const FormCreator = ({ onClose, onCreated }: any): JSX.Element => {
           type: f.type,
           order: i,
         })),
-      }).unwrap();
-      toast.success("Form created!");
+      };
+
+      if (isEditing) {
+        await updateForm({ formId: form._id, ...formData }).unwrap();
+        toast.success("Form updated!");
+      } else {
+        await createForm(formData).unwrap();
+        toast.success("Form created!");
+      }
       onCreated?.();
     } catch (err) {
       console.error(err);
-      toast.error(err?.data?.message || "Failed to create form.");
+      toast.error(
+        err?.data?.message ||
+          (isEditing ? "Failed to update form." : "Failed to create form.")
+      );
     }
   };
 
@@ -96,7 +112,7 @@ const FormCreator = ({ onClose, onCreated }: any): JSX.Element => {
           <ArrowLeft className="h-5 w-5 text-gray-100" />
         </Button>
         <h2 className="text-lg font-semibold text-gray-100 flex-1">
-          Create New Form
+          {isEditing ? "Edit Form" : "Create New Form"}
         </h2>
       </div>
 
@@ -242,9 +258,11 @@ const FormCreator = ({ onClose, onCreated }: any): JSX.Element => {
         <Button
           className="bg-blue-600 hover:bg-blue-700 text-white"
           onClick={handleSubmit}
-          disabled={isLoading}
+          disabled={isLoading || isUpdating}
         >
-          {isLoading ? "Creating..." : "Create Form"}
+          {isLoading || isUpdating
+            ? isEditing ? "Saving..." : "Creating..."
+            : isEditing ? "Save Changes" : "Create Form"}
         </Button>
       </div>
     </div>

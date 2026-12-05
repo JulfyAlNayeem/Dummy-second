@@ -7,6 +7,8 @@ import {
   ClipboardList,
   Globe,
   Lock,
+  Archive,
+  Pencil,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +18,9 @@ import {
   useGetMyFormsQuery,
   useSearchPublicFormsQuery,
   useGetAssignmentsByConversationQuery,
+  useArchiveFormMutation,
 } from "@/redux/api/formApi";
+import toast from "react-hot-toast";
 
 import FormCreator from "./FormCreator";
 import FormAssigner from "./FormAssigner";
@@ -29,6 +33,7 @@ import AssignmentCard from "./AssignmentCard";
 const FormsPanel = ({ conversationId, onClose }: any): JSX.Element => {
   const [activeTab, setActiveTab] = useState<string>('assignments');
   const [showCreator, setShowCreator] = useState<boolean>(false);
+  const [formToEdit, setFormToEdit] = useState<any>(null);
   const [showAssigner, setShowAssigner] = useState<boolean>(false);
   const [selectedFormForAssign, setSelectedFormForAssign] = useState<any>(null);
   const [publicSearch, setPublicSearch] = useState<string>('');
@@ -42,6 +47,7 @@ const FormsPanel = ({ conversationId, onClose }: any): JSX.Element => {
     useGetAssignmentsByConversationQuery(conversationId, {
       skip: !conversationId || conversationId === 'new',
     });
+  const [archiveForm, { isLoading: isArchiving }]: any = useArchiveFormMutation();
 
   const myForms = myFormsData?.forms || [];
   const publicForms = publicFormsData?.forms || [];
@@ -54,6 +60,25 @@ const FormsPanel = ({ conversationId, onClose }: any): JSX.Element => {
 
   const handleFormCreated = () => {
     setShowCreator(false);
+    setFormToEdit(null);
+  };
+
+  const handleEditForm = (form) => {
+    setFormToEdit(form);
+    setShowCreator(true);
+  };
+
+  const handleDeleteForm = async (formId) => {
+    if (!window.confirm("Delete this form? It will be archived and any active assignments will be deactivated.")) {
+      return;
+    }
+
+    try {
+      await archiveForm(formId).unwrap();
+      toast.success("Form deleted.");
+    } catch (error) {
+      toast.error(error?.data?.message || "Failed to delete form.");
+    }
   };
 
   const handleAssigned = () => {
@@ -67,7 +92,11 @@ const FormsPanel = ({ conversationId, onClose }: any): JSX.Element => {
   if (showCreator) {
     return (
       <FormCreator
-        onClose={() => setShowCreator(false)}
+        form={formToEdit}
+        onClose={() => {
+          setShowCreator(false);
+          setFormToEdit(null);
+        }}
         onCreated={handleFormCreated}
       />
     );
@@ -174,6 +203,9 @@ const FormsPanel = ({ conversationId, onClose }: any): JSX.Element => {
                 key={form._id}
                 form={form}
                 onAssign={() => handleAssignForm(form)}
+                onEdit={() => handleEditForm(form)}
+                onDelete={() => handleDeleteForm(form._id)}
+                isDeleting={isArchiving}
               />
             ))
           )}
@@ -212,7 +244,14 @@ const FormsPanel = ({ conversationId, onClose }: any): JSX.Element => {
 
 // ─── Form List Item (reused in My Forms & Public tabs) ───
 
-const FormListItem = ({ form, onAssign, showCreator = false }: any): JSX.Element => (
+const FormListItem = ({
+  form,
+  onAssign,
+  onEdit,
+  onDelete,
+  isDeleting,
+  showCreator = false,
+}: any): JSX.Element => (
   <div className="flex items-center justify-between bg-gray-800/60 rounded-lg px-4 py-3 hover:bg-gray-800 transition-colors">
     <div className="flex-1 min-w-0">
       <div className="flex items-center gap-2">
@@ -234,14 +273,37 @@ const FormListItem = ({ form, onAssign, showCreator = false }: any): JSX.Element
         )}
       </div>
     </div>
-    <Button
-      size="sm"
-      variant="outline"
-      className="border-blue-500/50 text-blue-400 hover:bg-blue-500/10 ml-3"
-      onClick={onAssign}
-    >
-      Assign
-    </Button>
+    <div className="flex items-center gap-2 ml-3">
+      {onEdit && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="border-gray-600 text-gray-300 hover:bg-gray-700 gap-1"
+          onClick={onEdit}
+        >
+          <Pencil className="h-3.5 w-3.5" /> Edit
+        </Button>
+      )}
+      {onDelete && (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-red-400 hover:bg-red-500/10 gap-1"
+          onClick={onDelete}
+          disabled={isDeleting}
+        >
+          <Archive className="h-3.5 w-3.5" /> Delete
+        </Button>
+      )}
+      <Button
+        size="sm"
+        variant="outline"
+        className="border-blue-500/50 text-blue-400 hover:bg-blue-500/10"
+        onClick={onAssign}
+      >
+        Assign
+      </Button>
+    </div>
   </div>
 );
 

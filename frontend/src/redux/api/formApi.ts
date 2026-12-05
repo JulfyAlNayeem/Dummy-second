@@ -40,7 +40,7 @@ export const formApi = createApi({
         method: "PATCH",
         body,
       }),
-      invalidatesTags: ["Forms"],
+      invalidatesTags: ["Forms", "FormAssignments"],
     }),
 
     archiveForm: builder.mutation({

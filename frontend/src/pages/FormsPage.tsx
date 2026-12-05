@@ -15,6 +15,7 @@ import {
   Search,
   Archive,
   ArrowLeft,
+  Pencil,
 } from "lucide-react";
 import {
   useGetMyAssignmentsQuery,
@@ -43,6 +44,7 @@ export default function FormsPage(): JSX.Element {
   const navigate = useNavigate();
   const [view, setView] = useState<ViewState>("list");
   const [selectedAssignment, setSelectedAssignment] = useState<any>(null);
+  const [formToEdit, setFormToEdit] = useState<any>(null);
   const [activeTab, setActiveTab] = useState<string>("assigned");
   const [publicSearch, setPublicSearch] = useState<string>("");
 
@@ -71,15 +73,25 @@ export default function FormsPage(): JSX.Element {
   const handleBack = () => {
     setView("list");
     setSelectedAssignment(null);
+    setFormToEdit(null);
   };
 
   const handleArchive = async (formId: string) => {
+    if (!window.confirm("Delete this form? It will be archived and any active assignments will be deactivated.")) {
+      return;
+    }
+
     try {
       await archiveForm(formId).unwrap();
-      toast.success("Form archived");
-    } catch {
-      toast.error("Failed to archive form");
+      toast.success("Form deleted.");
+    } catch (error: any) {
+      toast.error(error?.data?.message || "Failed to delete form.");
     }
+  };
+
+  const handleEdit = (form: any) => {
+    setFormToEdit(form);
+    setView("create");
   };
 
   // ─── Sub-views rendered full-screen ───
@@ -87,6 +99,7 @@ export default function FormsPage(): JSX.Element {
     return (
       <div className="min-h-screen bg-gradient-to-b from-gray-900 to-gray-800 text-white p-6">
         <FormCreator
+          form={formToEdit}
           onClose={handleBack}
           onCreated={() => {
             handleBack();
@@ -218,6 +231,7 @@ export default function FormsPage(): JSX.Element {
                 <FormRow
                   key={form._id}
                   form={form}
+                  onEdit={() => handleEdit(form)}
                   onArchive={() => handleArchive(form._id)}
                 />
               ))
@@ -304,7 +318,7 @@ function AssignmentRow({ assignment, onFill, onCalendar }: any): JSX.Element {
 
 // ─── Form Row ───
 
-function FormRow({ form, onArchive, showCreator = false }: any): JSX.Element {
+function FormRow({ form, onEdit, onArchive, showCreator = false }: any): JSX.Element {
   return (
     <div className="bg-gray-800/60 border border-gray-700/50 rounded-lg p-4 flex items-center justify-between gap-4">
       <div className="flex-1 min-w-0">
@@ -323,15 +337,29 @@ function FormRow({ form, onArchive, showCreator = false }: any): JSX.Element {
           )}
         </div>
       </div>
-      {onArchive && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-red-400 hover:bg-red-500/10 text-xs gap-1 flex-shrink-0"
-          onClick={onArchive}
-        >
-          <Archive className="h-3.5 w-3.5" /> Archive
-        </Button>
+      {(onEdit || onArchive) && (
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {onEdit && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="border-gray-600 text-gray-300 hover:bg-gray-700 text-xs gap-1"
+              onClick={onEdit}
+            >
+              <Pencil className="h-3.5 w-3.5" /> Edit
+            </Button>
+          )}
+          {onArchive && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-red-400 hover:bg-red-500/10 text-xs gap-1"
+              onClick={onArchive}
+            >
+              <Archive className="h-3.5 w-3.5" /> Delete
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );
