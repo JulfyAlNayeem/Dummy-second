@@ -277,7 +277,7 @@ const FormListItem = ({
       {onEdit && (
         <Button
           size="sm"
-          variant="outline"
+          variant="default"
           className="border-blue-600 text-blue-300 hover:bg-blue-700 gap-1"
           onClick={onEdit}
         >
@@ -287,8 +287,8 @@ const FormListItem = ({
       {onDelete && (
         <Button
           size="sm"
-          variant="ghost"
-          className="text-white bg-red-500 hover:bg-red-300 gap-1"
+          variant="default"
+          className="border border-red-500 bg-red-600 text-white hover:bg-red-500 gap-1"
           onClick={onDelete}
           disabled={isDeleting}
         >
@@ -297,8 +297,8 @@ const FormListItem = ({
       )}
       <Button
         size="sm"
-        variant="outline"
-        className="border-green-500/50 text-white hover:bg-green-500/10"
+        variant="default"
+        className="border border-green-500 bg-green-600 text-white hover:bg-green-500 gap-1"
         onClick={onAssign}
       >
         Assign
