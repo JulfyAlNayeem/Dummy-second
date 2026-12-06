@@ -23,6 +23,7 @@ import {
   LogOut,
   ShieldBan,
   Calendar,
+  StickyNote,
 } from "lucide-react";
 import { generatePath, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useUserAuth } from '@/context-reducer/UserAuthContext';
@@ -49,6 +50,7 @@ import { useBlockUserMutation } from "@/redux/api/user/userApi";
 import { logout } from "@/redux/slices/authSlice";
 import EndToEndEncryptionSetting from "../chatTabSidebarScreens/EndToEndEncryptionSettingPage";
 import FormsPanel from "./ChatTabSidebar/Forms/FormsPanel";
+import NotesPanel from "@/components/shared/NotesPanel";
 import ConversationReminders from "../chatTabSidebarScreens/remiders/ConversationReminders";
 import { useUpdateClassMutation } from '@/redux/api/classGroup/classApi';
 import { APP_ROUTES } from "@/routes/appRoutes/APP_ROUTES";
@@ -77,6 +79,7 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
   const { convId: routeConversationId } = useParams();
   const isEncryptionSettings = location.pathname.endsWith("/encryption");
   const isFormsPage = location.pathname.endsWith("/forms");
+  const isNotesPage = location.pathname.endsWith("/notes");
   const { user }: any = useUserAuth();
   const [blockUser]: any = useBlockUserMutation();
   const callActions: any = useCall();
@@ -181,6 +184,19 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
       return;
     }
     navigate(generatePath(APP_ROUTES.CONVERSATION_FORMS, { convId: targetConversationId }));
+  };
+
+  const handleNotes = () => {
+    const targetConversationId = conversationId || routeConversationId;
+    if (!targetConversationId || targetConversationId === "empty" || targetConversationId === "new") {
+      toast.error("Notes are available after a conversation starts.");
+      return;
+    }
+    navigate(generatePath(APP_ROUTES.CONVERSATION_NOTES, { convId: targetConversationId }));
+  };
+
+  const handleCloseNotes = () => {
+    navigate(location.pathname.replace(/\/notes\/?$/, ""));
   };
 
   const handleLogout = async () => {
@@ -381,6 +397,16 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
         </h3>
         <MessagePermissionsItem conversationId={conversationId} />
         <FormsItem onClick={handleForms} />
+        <div
+          className="flex items-center px-4 py-3 hover:bg-white/10 transition-colors cursor-pointer rounded-xl"
+          onClick={handleNotes}
+        >
+          <StickyNote className="h-5 w-5 text-gray-100 mr-4 flex-shrink-0" />
+          <div className="flex-1">
+            <div className="text-gray-100 text-sm font-medium">Notes</div>
+            <div className="text-gray-100/80 text-xs">View and manage notes</div>
+          </div>
+        </div>
         <DisappearingMessagesItem conversationId={conversationId} />
         <div className="space-y-1">
           {privacyItems.map((item, index) => (
@@ -431,6 +457,17 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
         </div>
       )}
 
+      {isNotesPage && (
+        <div className="fixed top-0 right-0 w-full md:w-3/5 h-full z-[120] bg-gray-900 animate__animated animate__slideInRight">
+          <NotesPanel
+            classId={conversationId || routeConversationId}
+            currentUserId={user?._id}
+            isTeacher={isAdminOrTeacher}
+            onClose={handleCloseNotes}
+          />
+        </div>
+      )}
+
       {/* Reminders Panel */}
       {open && openSettingtext === "reminders" && (
         <div className="fixed top-0 right-0 w-full md:w-3/5 h-full z-[120] bg-gray-900 animate__animated animate__slideInRight">
@@ -474,7 +511,7 @@ const ChatTabSidebar = ({ profileImage, name, isOpen, onClose }: { profileImage:
       />
 
       {/* Sidebar */}
-      {!open && !isEncryptionSettings && !isFormsPage && (
+      {!open && !isEncryptionSettings && !isFormsPage && !isNotesPage && (
         <div
           className={`fixed top-0 right-0 w-72 h-full ${sheetColor[themeIndex] || sheetColor[0]} text-gray-100 rounded-tl-3xl rounded-bl-3xl overflow-y-auto shadow-2xl z-[120] animate__animated animate__slideInRight animate__faster`}
         >

@@ -60,6 +60,7 @@ export const Routes = createBrowserRouter(
         <Route path={APP_ROUTES.CHAT_TAB} element={<ChatTabWithErrorBoundary/>} />
         <Route path={APP_ROUTES.ENCRYPTION_SETTINGS} element={<ChatTabWithErrorBoundary />} />
         <Route path={APP_ROUTES.CONVERSATION_FORMS} element={<ChatTabWithErrorBoundary />} />
+        <Route path={APP_ROUTES.CONVERSATION_NOTES} element={<ChatTabWithErrorBoundary />} />
         <Route path={APP_ROUTES.NEW_CHAT_START} element={<ChatTabWithErrorBoundary/>} />
         <Route path={APP_ROUTES.ACCOUNT_SETTINGS} element={<Account />} />
         <Route path={APP_ROUTES.FORMS_PAGE} element={<FormsPage />} />

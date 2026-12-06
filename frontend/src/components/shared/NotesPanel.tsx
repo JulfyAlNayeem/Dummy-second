@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { StickyNote, Pencil, Trash2, BookOpen } from "lucide-react";
+import { StickyNote, Pencil, Trash2, BookOpen, Plus, ArrowLeft } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import {
   useGetNotesQuery,
@@ -69,8 +69,9 @@ function NoteCard({ note, currentUserId, isTeacher, classId }) {
 }
 
 // ── NotesPanel ────────────────────────────────────────────────────────────────
-export default function NotesPanel({ classId, currentUserId, isTeacher }) {
+export default function NotesPanel({ classId, currentUserId, isTeacher, onClose }) {
   const [page, setPage] = useState(1);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const { data, isLoading, isFetching } = useGetNotesQuery(
     { classId, page, limit: 20 },
     { skip: !classId }
@@ -82,9 +83,28 @@ export default function NotesPanel({ classId, currentUserId, isTeacher }) {
   return (
     <div className="flex flex-col h-full min-h-0 bg-gray-950/90 rounded-2xl p-4 shadow-lg">
       <div className="flex items-center gap-2 px-4 py-3 border-b border-gray-800">
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 -ml-1 text-gray-300 hover:text-white"
+            aria-label="Close notes"
+          >
+            <ArrowLeft size={18} />
+          </button>
+        )}
         <StickyNote size={18} className="text-yellow-400" />
         <span className="text-white font-semibold text-sm">Notes</span>
         {data?.total ? <span className="text-xs text-gray-500">({data.total})</span> : null}
+        <button
+          type="button"
+          onClick={() => setShowCreateModal(true)}
+          disabled={!classId}
+          className="ml-auto flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs disabled:opacity-50"
+        >
+          <Plus size={14} />
+          New Note
+        </button>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 space-y-3">
@@ -108,6 +128,12 @@ export default function NotesPanel({ classId, currentUserId, isTeacher }) {
           </div>
         )}
       </div>
+      <NoteModal
+        open={showCreateModal}
+        classId={classId}
+        onSave={() => setShowCreateModal(false)}
+        onClose={() => setShowCreateModal(false)}
+      />
     </div>
   );
 }
