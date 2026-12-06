@@ -16,7 +16,7 @@ const ProfilePictureUploader = ({ selectedTab, setSelectedTab, isOpenPopup, setI
 
     return (
         <Dialog open={isOpenPopup} onOpenChange={setIsOpenPopup}>
-            <DialogContent className="max-w-2xl z-[110] overflow-y-auto max-h-[643px] bg-gradient-to-br from-gray-800 to-gray-900 text-white rounded-xl shadow-2xl p-6 animate__animated animate__fadeInUp border-0">
+            <DialogContent className="max-w-2xl z-[201] overflow-y-auto max-h-[643px] bg-gradient-to-br from-gray-800 to-gray-900 text-white rounded-xl shadow-2xl p-6 animate__animated animate__fadeInUp border-0">
                 <DialogDescription className="sr-only">Upload or change your profile image</DialogDescription>
 
                 <DialogHeader>

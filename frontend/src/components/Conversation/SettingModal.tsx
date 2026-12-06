@@ -157,7 +157,7 @@ const SettingsModal = ({ isOpen, setIsOpen, user }: any): JSX.Element => {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogContent className="sm:max-w-[500px] z-[100] bg-gradient-to-br from-gray-800 to-gray-900 text-white border-0 rounded-xl shadow-2xl">
+      <DialogContent className="sm:max-w-[500px] z-[201] bg-gradient-to-br from-gray-800 to-gray-900 text-white border-0 rounded-xl shadow-2xl">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-center">Update Your Profile</DialogTitle>
         </DialogHeader>
