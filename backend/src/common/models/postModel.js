@@ -4,7 +4,13 @@ const { Schema } = mongoose;
 const postSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    content: { type: String, required: true, trim: true },
+    content: { type: String, trim: true, default: "" },
+    mediaUrls: [
+      {
+        url: { type: String, required: true },
+        type: { type: String, enum: ["image", "video"], required: true },
+      },
+    ],
     reactions: {
       like: { type: Number, default: 0 },
       love: { type: Number, default: 0 },

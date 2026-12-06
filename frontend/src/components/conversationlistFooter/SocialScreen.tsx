@@ -69,9 +69,9 @@ const SocialScreen = (): JSX.Element => {
 
   useEffect(() => {
     if (user) {
-      //  socket.on('newPost', (post) => {
-      //   setPosts((prev) => [post, ...prev]);
-      // });
+      socket.on('social:postCreated', (post) => {
+        setPosts((prev) => [post, ...prev.filter((existing) => existing._id !== post._id)]);
+      });
       socket.on('social:postUpdated', (updatedPost) => {
         setPosts((prev) =>
           prev.map((post) => (post._id === updatedPost._id ? updatedPost : post))
@@ -83,7 +83,7 @@ const SocialScreen = (): JSX.Element => {
       });
 
       return () => {
-        // socket.off('newPost');
+        socket.off('social:postCreated');
         socket.off('social:postUpdated');
         socket.off('social:postDeleted');
       };
@@ -103,8 +103,8 @@ const SocialScreen = (): JSX.Element => {
         mediaUrls = [{ url: uploadResult.url, type: 'image' }];
       }
       const result = await createPost({ content: newStatus, mediaUrls }).unwrap();
-      if (result?.post) {
-        setPosts((prev) => [result.post, ...prev]);
+      if (result?._id) {
+        setPosts((prev) => [result, ...prev.filter((post) => post._id !== result._id)]);
       }
       setNewStatus('');
       setPostImage(null);
@@ -189,7 +189,7 @@ const SocialScreen = (): JSX.Element => {
     e.preventDefault();
     if (!newComment[postId]?.trim()) return;
     try {
-      await addComment({ postId, data: { content: newComment[postId] } }).unwrap();
+      await addComment({ postId, data: { text: newComment[postId] } }).unwrap();
       setNewComment((prev) => ({ ...prev, [postId]: '' }));
       setShowComments((prev) => ({ ...prev, [postId]: true })); // Keep comments open after posting
     } catch (err) {
@@ -201,7 +201,7 @@ const SocialScreen = (): JSX.Element => {
     e.preventDefault();
     if (!commentId || !newReply[`${postId}-${commentId}`]?.trim()) return;
     try {
-      await addReply({ commentId, data: { content: newReply[`${postId}-${commentId}`] } }).unwrap();
+      await addReply({ postId, commentId, data: { text: newReply[`${postId}-${commentId}`] } }).unwrap();
       setNewReply((prev) => ({ ...prev, [`${postId}-${commentId}`]: '' }));
       setShowComments((prev) => ({ ...prev, [postId]: true })); // Keep comments open after replying
     } catch (err) {
@@ -520,7 +520,7 @@ const SocialScreen = (): JSX.Element => {
                           </div>
                           <div className="flex-1">
                             <p className="font-semibold text-gray-400">{comment.user.name || 'Unknown'}</p>
-                            <p className="text-gray-300">{comment.content || ''}</p>
+                            <p className="text-gray-300">{comment.text || ''}</p>
                             <button
                               className="text-sm text-blue-500 hover:underline mt-1"
                               onClick={() => setNewReply((prev) => ({ ...prev, [`${post._id}-${comment._id}`]: '' }))}
@@ -537,7 +537,7 @@ const SocialScreen = (): JSX.Element => {
                                     </div>
                                     <div>
                                       <p className="font-semibold text-gray-400 text-sm">{reply.user.name || 'Unknown'}</p>
-                                      <p className="text-gray-400 text-sm">{reply.content || ''}</p>
+                                      <p className="text-gray-400 text-sm">{reply.text || ''}</p>
                                     </div>
                                   </div>
                                 ) : null}

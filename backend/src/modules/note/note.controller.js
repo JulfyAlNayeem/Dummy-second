@@ -20,8 +20,11 @@ export const createNote = async (req, res) => {
     if (!classId || !mongoose.isValidObjectId(classId)) {
       return res.status(400).json({ message: "Invalid class ID." });
     }
-    if (!title?.trim()) {
+    if (typeof title !== "string" || !title.trim()) {
       return res.status(400).json({ message: "Title is required." });
+    }
+    if (description !== undefined && typeof description !== "string") {
+      return res.status(400).json({ message: "Description must be a string." });
     }
 
     const conversation = await Conversation.findById(classId);
@@ -60,7 +63,8 @@ export const getNotes = async (req, res) => {
   try {
     const { classId } = req.params;
     const userId = req.user._id;
-    const { page = 1, limit = 20 } = req.query;
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
 
     if (!classId || !mongoose.isValidObjectId(classId)) {
       return res.status(400).json({ message: "Invalid class ID." });
@@ -89,23 +93,20 @@ export const getNotes = async (req, res) => {
       };
     }
 
-    const pageNum = parseInt(page, 10);
-    const limitNum = parseInt(limit, 10);
-
     const [notes, total] = await Promise.all([
       Note.find(query)
         .populate("createdBy", "name image role")
         .sort({ createdAt: -1 })
-        .skip((pageNum - 1) * limitNum)
-        .limit(limitNum),
+        .skip((page - 1) * limit)
+        .limit(limit),
       Note.countDocuments(query),
     ]);
 
     res.json({
       notes,
       total,
-      totalPages: Math.ceil(total / limitNum),
-      currentPage: pageNum,
+      totalPages: Math.ceil(total / limit),
+      currentPage: page,
     });
   } catch (err) {
     console.error("getNotes error:", err);
@@ -130,6 +131,13 @@ export const updateNote = async (req, res) => {
     // Only the creator can edit their own note
     if (note.createdBy.toString() !== userId.toString()) {
       return res.status(403).json({ message: "You can only edit your own notes." });
+    }
+
+    if (title !== undefined && typeof title !== "string") {
+      return res.status(400).json({ message: "Title must be a string." });
+    }
+    if (description !== undefined && typeof description !== "string") {
+      return res.status(400).json({ message: "Description must be a string." });
     }
 
     if (title?.trim()) note.title = title.trim();

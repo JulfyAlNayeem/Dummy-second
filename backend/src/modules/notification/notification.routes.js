@@ -6,6 +6,7 @@ import {
   markAllNotificationsAsRead,
   deleteNotification,
   getUnreadNotificationCount,
+  clearAllNotifications,
   updateNotificationSettings,
   getNotificationSettings,
 } from "./notification.controller.js"
@@ -20,6 +21,7 @@ router.get("/", getUserNotifications)
 router.get("/unread/count", getUnreadNotificationCount)
 router.put("/:id/read", markNotificationAsRead)
 router.put("/read-all", markAllNotificationsAsRead)
+router.delete("/clear-all", clearAllNotifications)
 router.delete("/:id", deleteNotification)
 
 // Notification settings

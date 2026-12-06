@@ -4,7 +4,7 @@ import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
 import { prepareAuthHeaders } from "@/utils/authHeaders";
 
 const baseQuery = fetchBaseQuery({
-  baseUrl: `${BASE_URL}notifications/`,
+  baseUrl: `${BASE_URL}class-group/notification/`,
   credentials: "include",
   prepareHeaders: prepareAuthHeaders,
 });
