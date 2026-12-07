@@ -708,7 +708,20 @@ export const getCalendarStatus = async (req, res) => {
       return res.status(403).json({ message: "Access denied." });
     }
 
-    const targetUserId = isAssigner && submitterId ? submitterId : userId;
+    const targetUserId = isAssigner
+      ? submitterId || assignment.assignees[0]
+      : userId;
+
+    if (
+      isAssigner &&
+      !assignment.assignees.some(
+        (assigneeId) => assigneeId.toString() === targetUserId?.toString()
+      )
+    ) {
+      return res.status(400).json({
+        message: "submitterId must belong to an assignee.",
+      });
+    }
 
     // Get submissions in range
     const submissions = await FormSubmission.find({

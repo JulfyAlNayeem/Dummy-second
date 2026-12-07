@@ -3,6 +3,7 @@ import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useGetCalendarStatusQuery } from "@/redux/api/formApi";
+import { useUserAuth } from "@/context-reducer/UserAuthContext";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = [
@@ -22,9 +23,26 @@ const COLOR_MAP = {
  * Shows a month grid with color-coded days.
  */
 const CalendarStatus = ({ assignment, onClose }: any): JSX.Element => {
+  const { user }: any = useUserAuth();
   const now = new Date();
   const [year, setYear] = useState<number>(now.getFullYear());
   const [month, setMonth] = useState<number>(now.getMonth());
+  const assignees = (assignment.assignees || [])
+    .map((assignee: any) => ({
+      id: typeof assignee === "string"
+        ? assignee
+        : assignee._id || assignee.userId || assignee.user?._id,
+      name: typeof assignee === "string"
+        ? "User"
+        : assignee.name || assignee.user?.name || "User",
+    }))
+    .filter((assignee: any) => assignee.id);
+  const isAssigner =
+    (assignment.assigner?._id || assignment.assigner || assignment.assignedBy?._id)
+      ?.toString() === user?._id?.toString();
+  const [selectedSubmitterId, setSelectedSubmitterId] = useState<string>(
+    assignees[0]?.id || ""
+  );
 
   // Date range for the displayed month
   const startDate = `${year}-${String(month + 1).padStart(2, "0")}-01`;
@@ -35,6 +53,7 @@ const CalendarStatus = ({ assignment, onClose }: any): JSX.Element => {
     assignmentId: assignment._id,
     startDate,
     endDate,
+    submitterId: isAssigner ? selectedSubmitterId : undefined,
   });
 
   const calendarEntries = data?.calendar || [];
@@ -105,6 +124,26 @@ const CalendarStatus = ({ assignment, onClose }: any): JSX.Element => {
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
+
+      {isAssigner && assignees.length > 0 && (
+        <div className="flex items-center gap-3 px-6 py-3 border-b border-gray-700/50">
+          <label htmlFor="calendar-assignee" className="text-sm text-gray-400">
+            Assignee
+          </label>
+          <select
+            id="calendar-assignee"
+            value={selectedSubmitterId}
+            onChange={(event) => setSelectedSubmitterId(event.target.value)}
+            className="rounded-md border border-gray-600 bg-gray-800 px-3 py-1.5 text-sm text-gray-100"
+          >
+            {assignees.map((assignee: any) => (
+              <option key={assignee.id} value={assignee.id}>
+                {assignee.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
 
       {/* Calendar Grid */}
       <div className="flex-1 overflow-y-auto p-6">
